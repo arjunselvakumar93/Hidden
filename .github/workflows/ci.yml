@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   python:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -13,7 +13,7 @@ jobs:
       - run: pip install -r requirements.txt pytest==8.3.5
       - run: python -m pytest -q
   frontend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -25,9 +25,111 @@ jobs:
       - run: npm ci
       - run: npm run build
   containers:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
       - run: docker compose config --quiet
       - run: docker compose build api
       - run: helm lint infrastructure/helm/hidden
+      - name: Run real Compose services
+        run: docker compose up -d --build --wait --wait-timeout 180 kafka postgres orthanc jobmanager taskmanager api materializer
+      - name: Verify Flink and submit Hidden SQL
+        run: |
+          set -euo pipefail
+          python -m scripts.create_topics
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:8081/overview | jq -e '.taskmanagers >= 1' >/dev/null; then break; fi
+            sleep 3
+          done
+          curl -fsS http://127.0.0.1:8081/overview | jq -e '.taskmanagers >= 1'
+          docker compose cp streaming/pipeline.sql jobmanager:/tmp/hidden-pipeline.sql
+          docker compose exec -T jobmanager /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=jobmanager -f /tmp/hidden-pipeline.sql | tee /tmp/flink-submit.log
+          grep -q 'Job ID:' /tmp/flink-submit.log
+      - name: Ingest synthetic DICOM and verify actual requests
+        run: |
+          set -euo pipefail
+          python -m scripts.synthetic_dicom data/ci --count 3
+          python -m services.replay data/ci --rate 5
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:8000/api/streaming | jq -e 'any(.[]; .event_type=="inference.requested" and .events==3)' >/dev/null; then break; fi
+            sleep 3
+          done
+          curl -fsS http://127.0.0.1:8000/api/overview | jq -e '.studies==3'
+          curl -fsS http://127.0.0.1:8000/api/streaming | jq -e 'any(.[]; .event_type=="inference.requested" and .events==3)'
+      - if: failure()
+        run: docker compose logs --tail=80
+      - if: always()
+        run: docker compose down
+  kubernetes-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create isolated kind cluster
+        run: |
+          set -euo pipefail
+          kind create cluster --name hidden-dev --image kindest/node:v1.31.6@sha256:28b7cbb993dfe093c76641a0c95807637213c9109b761f1d422c2400e22b8e87 --wait 120s
+          test "$(kubectl config current-context)" = kind-hidden-dev
+          kubectl --context kind-hidden-dev cluster-info
+          kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/namespaces.yaml
+      - name: Build and load application image
+        run: |
+          docker build -t hidden-app:0.1.0 -f infrastructure/docker/Dockerfile .
+          kind load docker-image hidden-app:0.1.0 --name hidden-dev
+      - name: Install Strimzi and Kafka
+        run: |
+          set -euo pipefail
+          helm upgrade --install strimzi oci://quay.io/strimzi-helm/strimzi-kafka-operator --version 0.45.0 --kube-context kind-hidden-dev -n hidden-streaming --wait --timeout 5m
+          kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/kafka.yaml
+          kubectl --context kind-hidden-dev -n hidden-streaming wait kafka/hidden --for=condition=Ready --timeout=300s
+          kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/topics.yaml
+          kubectl --context kind-hidden-dev -n hidden-streaming wait kafkatopic/study.received --for=condition=Ready --timeout=180s
+      - name: Deploy persistent data services
+        run: |
+          set -euo pipefail
+          kubectl --context kind-hidden-dev -n hidden-data create secret generic hidden-postgres --from-literal=POSTGRES_USER=hidden --from-literal=POSTGRES_DB=hidden --from-literal=POSTGRES_PASSWORD=hidden-local
+          kubectl --context kind-hidden-dev -n hidden-data create secret generic hidden-orthanc --from-literal='ORTHANC__REGISTERED_USERS={"hidden":"hidden-local"}'
+          kubectl --context kind-hidden-dev -n hidden-data create configmap hidden-postgres-init --from-file=init.sql=lakehouse/init.sql
+          kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/data.yaml
+          kubectl --context kind-hidden-dev -n hidden-data rollout status statefulset/postgres --timeout=300s
+          kubectl --context kind-hidden-dev -n hidden-data rollout status statefulset/orthanc --timeout=300s
+      - name: Install Hidden app chart
+        run: |
+          set -euo pipefail
+          kubectl --context kind-hidden-dev -n hidden-app create secret generic hidden-config --from-literal=DATABASE_URL=postgresql://hidden:hidden-local@postgres.hidden-data.svc.cluster.local:5432/hidden --from-literal=KAFKA_BOOTSTRAP=hidden-kafka-bootstrap.hidden-streaming.svc.cluster.local:9092 --from-literal=ORTHANC_URL=http://orthanc.hidden-data.svc.cluster.local:8042
+          helm upgrade --install hidden infrastructure/helm/hidden -n hidden-app --kube-context kind-hidden-dev -f infrastructure/helm/hidden/values-local.yaml --wait --timeout 180s
+          kubectl --context kind-hidden-dev -n hidden-app get deployments,pods,services
+          kubectl --context kind-hidden-dev -n hidden-data get statefulsets,pvc
+      - name: Ingest synthetic DICOM through Kubernetes workloads
+        run: |
+          set -euo pipefail
+          kubectl --context kind-hidden-dev -n hidden-app exec -i deployment/hidden-materializer -- python - /tmp/hidden-fixtures --count 3 < scripts/synthetic_dicom.py
+          kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-materializer -- python -m services.replay /tmp/hidden-fixtures --rate 5
+          for i in {1..60}; do
+            if kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; assert httpx.get('http://127.0.0.1:8000/api/overview').json()['studies']==3"; then break; fi
+            sleep 2
+          done
+          kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; result=httpx.get('http://127.0.0.1:8000/api/overview').json(); print(result); assert result['studies']==3"
+      - name: Verify API pod recreation and scaling
+        run: |
+          set -euo pipefail
+          started=$(date +%s)
+          pod=$(kubectl --context kind-hidden-dev -n hidden-app get pod -l app=hidden-api -o jsonpath='{.items[0].metadata.name}')
+          kubectl --context kind-hidden-dev -n hidden-app delete pod "$pod" --wait=true
+          kubectl --context kind-hidden-dev -n hidden-app rollout status deployment/hidden-api --timeout=120s
+          echo "API pod recovery seconds: $(($(date +%s)-started))"
+          kubectl --context kind-hidden-dev -n hidden-app scale deployment/hidden-api --replicas=2
+          kubectl --context kind-hidden-dev -n hidden-app rollout status deployment/hidden-api --timeout=120s
+          kubectl --context kind-hidden-dev -n hidden-app get deployment hidden-api -o json | jq -e '.status.readyReplicas==2'
+          kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; result=httpx.get('http://127.0.0.1:8000/api/overview').json(); print(result); assert result['studies']==3"
+      - if: failure()
+        run: |
+          kubectl --context kind-hidden-dev get pods -A || true
+          kubectl --context kind-hidden-dev get events -A --sort-by=.metadata.creationTimestamp || true
+      - if: always()
+        run: kind delete cluster --name hidden-dev
