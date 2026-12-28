@@ -1,0 +1,58 @@
+{{- if .Values.inference.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hidden-inference
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: hidden-inference}
+  template:
+    metadata:
+      labels: {app: hidden-inference}
+    spec:
+      serviceAccountName: hidden-app
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: worker
+          image: {{ .Values.inference.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          envFrom:
+            - secretRef: {name: {{ .Values.secretName }}}
+          env:
+            - {name: MODEL_CACHE, value: /models/xrv}
+            - {name: METRICS_BIND, value: "0.0.0.0"}
+          ports:
+            - {name: metrics, containerPort: 9101}
+          startupProbe:
+            tcpSocket: {port: metrics}
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            tcpSocket: {port: metrics}
+          livenessProbe:
+            tcpSocket: {port: metrics}
+          resources:
+            requests: {cpu: 500m, memory: 512Mi}
+            limits: {cpu: "2", memory: 2Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: models, mountPath: /models}
+      volumes:
+        - name: models
+          persistentVolumeClaim: {claimName: {{ .Values.inference.modelClaim }}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: hidden-inference}
+spec:
+  selector: {app: hidden-inference}
+  ports:
+    - {name: metrics, port: 9101, targetPort: metrics}
+{{- end }}

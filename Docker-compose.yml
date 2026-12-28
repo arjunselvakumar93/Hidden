@@ -74,6 +74,9 @@ services:
       KAFKA_BOOTSTRAP: kafka:29092
       DATABASE_URL: postgresql://hidden:hidden-local@postgres:5432/hidden
       ORTHANC_URL: http://orthanc:8042
+      FLINK_REST_URL: http://jobmanager:8081
+      PROMETHEUS_URL: http://prometheus:9090
+      GRAFANA_URL: http://grafana:3000
     depends_on:
       postgres: {condition: service_healthy}
     ports: ["127.0.0.1:8000:8000"]
@@ -94,12 +97,21 @@ services:
       dockerfile: infrastructure/docker/Dockerfile.inference
     environment:
       <<: *app
-      MODEL_PATH: /models/model.pt
-      MODEL_VERSION: ${MODEL_VERSION:-research-v1}
-    volumes: ["./models:/models:ro"]
+      MODEL_CACHE: /models/xrv
+      METRICS_BIND: 0.0.0.0
+    volumes: ["./models:/models"]
     depends_on:
       kafka: {condition: service_healthy}
     restart: on-failure
+  metrics-exporter:
+    profiles: [monitoring]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+    command: ["python", "-m", "services.metrics_exporter"]
+    environment:
+      <<: *app
+      METRICS_BIND: 0.0.0.0
   prometheus:
     profiles: [monitoring]
     image: prom/prometheus:v3.3.0

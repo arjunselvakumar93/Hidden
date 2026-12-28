@@ -6,3 +6,4 @@ CREATE INDEX IF NOT EXISTS events_study_time ON events(correlation_id,event_time
 CREATE TABLE IF NOT EXISTS study_policy (
  study_id text PRIMARY KEY, enabled boolean NOT NULL DEFAULT true
 );
+ALTER TABLE study_policy REPLICA IDENTITY FULL;

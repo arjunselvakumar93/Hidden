@@ -8,3 +8,6 @@ data
 **/*.dcm
 **/__pycache__
 .env
+.tools
+artifacts
+.pytest-tmp

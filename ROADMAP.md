@@ -1,14 +1,20 @@
-# Phase status
+# Implementation status
 
-- 0 Foundation: source created; environment blockers recorded.
-- 1–2 Replay and events: implemented for DICOM input; synthetic fixture and schema tests pass; real dataset acquisition and integration checks pending.
-- 3 Streaming: SQL dedup and standalone CDC source supplied; window SQL supplied; execution, enrichment and recovery pending.
-- 4 Fluss and Iceberg: table DDL and result write SQL supplied; connector deployment, write execution, tiering and verification pending.
-- 5 Inference: TorchScript worker implemented; model acquisition, evaluation and runtime validation pending.
-- 6 Kubernetes: namespace, Kafka CRs, Flink session CR and Helm chart supplied; Helm lint and render pass. Full cluster and deployment verification pending.
-- 7 API and dashboard: Python API tests, TypeScript checking and production build pass; live integration verification pending.
-- 8 Monitoring: basic Prometheus scrape and Grafana provisioning supplied; distributed metrics pending.
-- 9 Integration and recovery: pending.
-- 10 CI: starter workflow supplied; remote workflow run pending.
-- 11 Benchmark: local event schema validation measured; distributed performance pending.
-- 12 Release: research prototype foundation documented; portfolio release pending completion of runtime criteria.
+| Capability | Status |
+| --- | --- |
+| Real medical data download and metadata preparation | Implemented and runtime verified: 20 acquired, 19 frontal copies passed local gate |
+| Orthanc ingestion and Kafka publication | Implemented and runtime verified |
+| Stateful Flink deduplication and inference requests | Implemented and runtime verified |
+| Event-time tumbling aggregation | Implemented and runtime verified, eight observed records |
+| Sliding window SQL | Implemented and runtime verified; 21 observed records |
+| PostgreSQL CDC enrichment | Implemented and runtime verified, real insert and update propagated |
+| CPU model and inference worker | Implemented and runtime verified, 19 completed |
+| PostgreSQL projection, FastAPI and React | Implemented and runtime verified |
+| Iceberg historical result storage and S3 | Implemented and runtime verified, 19 unique records queried |
+| Fluss live-state | Partially implemented; native Windows RocksDB dependency blocks reliable tablet leader and writes |
+| Prometheus and Grafana | Implemented and runtime verified for native app, worker, Kafka/Flink metrics; Kubernetes/Fluss detail unavailable |
+| Native worker and Flink recovery | Implemented and runtime verified |
+| Kubernetes local and full profiles | Blocked by Docker Desktop/WSL; initial manifests and Helm render verified |
+| Automated testing | 19 Python tests and one six-view Playwright test passed |
+| Distributed benchmarking | Partially implemented; real Kafka/API/CPU inference and local recovery measured, sustained end-to-end and Kubernetes benchmarks pending |
+| Clinical evaluation, high availability and production hardening | Not implemented |

@@ -7,3 +7,18 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: Hidden API scrape has failed for two minutes
+      - alert: HiddenInferenceFailures
+        expr: sum(rate(hidden_inference_results_total{status="inference.failed"}[5m])) > 0
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: Hidden inference failures detected}
+      - alert: HiddenKafkaConsumerLag
+        expr: sum by (group) (hidden_kafka_consumer_lag) > 100
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: Hidden Kafka consumer group lag exceeds 100}
+      - alert: HiddenFlinkSlowCheckpoint
+        expr: hidden_flink_checkpoint_duration_ms > 30000
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: Hidden Flink checkpoint duration exceeds thirty seconds}

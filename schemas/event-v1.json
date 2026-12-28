@@ -76,6 +76,18 @@
       "default": null,
       "title": "Model Version"
     },
+    "score_target": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Score Target"
+    },
     "score": {
       "anyOf": [
         {

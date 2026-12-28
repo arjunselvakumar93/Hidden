@@ -2,8 +2,9 @@ FROM python:3.11-slim
 WORKDIR /app
 COPY requirements.txt .
 COPY ml/requirements.txt ml/requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt && pip install --no-cache-dir torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu && pip install --no-cache-dir monai==1.4.0
+RUN pip install --no-cache-dir -r requirements.txt && pip install --no-cache-dir torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cpu && pip install --no-cache-dir -r ml/requirements.txt
 COPY services services
+COPY ml ml
 RUN useradd --uid 10001 --create-home hidden
 USER hidden
 CMD ["python", "-m", "services.worker"]

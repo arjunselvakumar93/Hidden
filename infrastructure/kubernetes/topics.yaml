@@ -114,3 +114,42 @@ spec:
   replicas: 1
   config:
     retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: pipeline.dead-letter
+  namespace: hidden-streaming
+  labels:
+    strimzi.io/cluster: hidden
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: study.policy.enriched
+  namespace: hidden-streaming
+  labels:
+    strimzi.io/cluster: hidden
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    cleanup.policy: compact
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: pipeline.metrics.sliding
+  namespace: hidden-streaming
+  labels:
+    strimzi.io/cluster: hidden
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000

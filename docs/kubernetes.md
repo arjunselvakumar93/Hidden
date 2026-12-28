@@ -13,3 +13,26 @@ For Fluss 0.8, follow the official Helm deployment at https://fluss.apache.org/d
 No cluster deployment was executed in the development environment.
 
 Optional SQL jobs: streaming/windows.sql calculates minute windows using event time and a 30-second watermark; late events beyond the watermark are excluded. The lakehouse result-source.sql and result-writes.sql files define an independent result pipeline after both catalog DDL files are loaded. Fluss updates the live result per correlation and Iceberg appends deduplicated historical results. These jobs require runtime validation, compatible connectors and actual catalog endpoints.
+
+## Isolated lightweight cluster
+
+The approved local cluster name is `hidden-dev` and its kubeconfig context is `kind-hidden-dev`. With Docker Desktop running and kind, kubectl and Helm installed:
+
+```powershell
+kind create cluster --name hidden-dev
+kubectl --context kind-hidden-dev cluster-info
+kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/namespaces.yaml
+```
+
+Install Strimzi and the Flink Kubernetes Operator using their release instructions, targeting `hidden-streaming`, then apply `kafka.yaml`, `topics.yaml` and `flink-session.yaml` after loading the streaming image into kind. Configure the development-only Secrets before applying `data.yaml`: `hidden-postgres` must contain POSTGRES_USER=hidden, POSTGRES_DB=hidden and POSTGRES_PASSWORD; `hidden-orthanc` must contain ORTHANC__REGISTERED_USERS as a JSON map. Create the initialization ConfigMap using the application SQL:
+
+```powershell
+kubectl --context kind-hidden-dev -n hidden-data create configmap hidden-postgres-init --from-file=init.sql=lakehouse/init.sql
+kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/data.yaml
+kubectl --context kind-hidden-dev -n hidden-data rollout status statefulset/postgres
+kubectl --context kind-hidden-dev -n hidden-data rollout status statefulset/orthanc
+```
+
+Create `hidden-config` in hidden-app containing the matching test credentials and service endpoints: DATABASE_URL targets `postgres.hidden-data.svc.cluster.local:5432/hidden`, ORTHANC_URL targets `http://orthanc.hidden-data.svc.cluster.local:8042`, and KAFKA_BOOTSTRAP targets `hidden-kafka-bootstrap.hidden-streaming.svc.cluster.local:9092`. Build the app and optional inference images, load them into the named kind cluster, and install the app chart with explicit context. To enable inference, apply `model-pvc.yaml` and set `inference.enabled=true`. The first run downloads the pinned XRV weights locally to the claim.
+
+The native Windows pipeline was validated separately; the Docker daemon and Kubernetes cluster remain unavailable. Neither the lightweight nor full Kubernetes profile has been runtime verified.

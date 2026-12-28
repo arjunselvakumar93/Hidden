@@ -23,7 +23,7 @@ npm run dev
 
 Open the URL Vite prints. The dashboard reads API data on localhost:8000. Flink UI is on localhost:8081. Orthanc uses local-only test credentials hidden / hidden-local. Use a private test machine.
 
-Inference requires an independently evaluated TorchScript model accepting a single-channel 224x224 intensity-scaled tensor and returning one binary logit. Place it at models/model.pt, then run `docker compose --profile inference up -d --build inference`. No model weights or clinical performance claims are included.
+Inference uses the TorchXRayVision DenseNet-121 research model with a locally cached, pinned release weight hash. Run `docker compose --profile inference up -d --build inference`. Weights are acquired locally and excluded from Git. No clinical evaluation is claimed.
 
 Enable Prometheus and Grafana (localhost:3000) with `docker compose --profile monitoring up -d prometheus grafana`.
 
@@ -44,3 +44,16 @@ helm upgrade --install hidden infrastructure/helm/hidden -n hidden-app --kube-co
 Roll back a previously deployed revision with `helm rollback hidden REVISION -n hidden-app --kube-context kind-hidden`.
 
 This chart covers API and projection workloads. Full distributed Kubernetes, Fluss, Iceberg, integrated CDC, model evaluation and recovery validation remain open. See docs/VALIDATION.md, docs/kubernetes.md and ROADMAP.md.
+
+## Verified native Windows runtime
+
+The Windows runtime fallback has been exercised on real TCIA imaging data without Docker. The local services are available while their development processes are running:
+
+- Hidden dashboard: http://127.0.0.1:5173
+- FastAPI: http://127.0.0.1:8000/docs
+- Flink: http://127.0.0.1:18081
+- Orthanc: http://127.0.0.1:18042 (local test account hidden / hidden-local)
+- Prometheus: http://127.0.0.1:19090
+- Grafana: http://127.0.0.1:13000 (local test account hidden / hidden-local)
+
+The native PostgreSQL, Kafka, Flink, Orthanc, inference worker, API projection, SeaweedFS object storage, Iceberg sink and monitoring were tested on the named loopback ports. See docs/VALIDATION.md and docs/benchmarks.md for measured evidence and docs/data-sources.md for data provenance. Fluss table initialization is blocked by its bundled Windows RocksDB debug runtime. Use the supported Linux container profile once Docker Desktop is repaired. Kubernetes testing requires the explicit kind-hidden-dev context.

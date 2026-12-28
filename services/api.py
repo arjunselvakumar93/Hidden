@@ -4,6 +4,7 @@ from psycopg.rows import dict_row
 from fastapi import FastAPI, Query
 from prometheus_client import Counter, Histogram, make_asgi_app
 from services.config import DATABASE
+from services.telemetry import infrastructure
 
 app = FastAPI(title="Hidden", version="0.1.0")
 requests = Counter("hidden_api_requests_total", "Requests", ["status"])
@@ -19,7 +20,7 @@ async def measure(request, call_next):
     return response
 
 def query(sql, params=()):
-    with psycopg.connect(DATABASE, row_factory=dict_row) as db:
+    with psycopg.connect(DATABASE, row_factory=dict_row, connect_timeout=5) as db:
         return db.execute(sql, params).fetchall()
 
 @app.get("/health")
@@ -55,3 +56,7 @@ def history():
 @app.get("/api/streaming")
 def streaming():
     return query("SELECT event_type, count(*) AS events, max(event_time) AS latest FROM events GROUP BY event_type ORDER BY event_type")
+
+@app.get("/api/infrastructure")
+def infrastructure_status():
+    return infrastructure()

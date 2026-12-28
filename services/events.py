@@ -26,6 +26,7 @@ class Event(BaseModel):
     event_time: AwareDatetime
     received_at: AwareDatetime
     model_version: str | None = None
+    score_target: str | None = None
     score: float | None = Field(default=None, ge=0, le=1)
     duration_ms: float | None = Field(default=None, ge=0)
     error_code: str | None = None

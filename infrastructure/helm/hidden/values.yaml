@@ -5,3 +5,7 @@ secretName: hidden-config
 resources:
   requests: {cpu: 100m, memory: 128Mi}
   limits: {cpu: 500m, memory: 512Mi}
+inference:
+  enabled: false
+  image: hidden-inference:0.1.0
+  modelClaim: hidden-models
