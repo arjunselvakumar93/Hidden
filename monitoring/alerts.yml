@@ -1,0 +1,9 @@
+groups:
+  - name: hidden-api
+    rules:
+      - alert: HiddenAPIUnavailable
+        expr: up{job="hidden-api"} == 0
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: Hidden API scrape has failed for two minutes

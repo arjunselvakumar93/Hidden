@@ -1,0 +1,7 @@
+image: hidden-app:0.1.0
+imagePullPolicy: IfNotPresent
+replicas: 1
+secretName: hidden-config
+resources:
+  requests: {cpu: 100m, memory: 128Mi}
+  limits: {cpu: 500m, memory: 512Mi}

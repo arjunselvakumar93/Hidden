@@ -1,0 +1,119 @@
+name: hidden
+services:
+  kafka:
+    image: apache/kafka:3.9.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:29093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_RETENTION_HOURS: 168
+    ports: ["127.0.0.1:9092:9092"]
+    volumes: [kafka:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --list"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+  postgres:
+    image: postgres:16.8
+    command: ["postgres", "-c", "wal_level=logical"]
+    environment:
+      POSTGRES_USER: hidden
+      POSTGRES_PASSWORD: hidden-local
+      POSTGRES_DB: hidden
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./lakehouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hidden"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  orthanc:
+    image: orthancteam/orthanc:24.12.3
+    environment:
+      ORTHANC__REMOTE_ACCESS_ALLOWED: "true"
+      ORTHANC__AUTHENTICATION_ENABLED: "true"
+      ORTHANC__REGISTERED_USERS: '{"hidden":"hidden-local"}'
+    ports: ["127.0.0.1:8042:8042"]
+    volumes: [orthanc:/var/lib/orthanc/db]
+  jobmanager:
+    build: ./streaming
+    command: jobmanager
+    ports: ["127.0.0.1:8081:8081"]
+    environment: &flink
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: jobmanager
+        jobmanager.memory.process.size: 1024m
+        taskmanager.memory.process.size: 1536m
+        taskmanager.numberOfTaskSlots: 2
+        state.checkpoints.dir: file:///opt/flink/checkpoints
+    volumes: [checkpoints:/opt/flink/checkpoints]
+  taskmanager:
+    build: ./streaming
+    command: taskmanager
+    depends_on: [jobmanager]
+    environment: *flink
+    volumes: [checkpoints:/opt/flink/checkpoints]
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+    environment: &app
+      KAFKA_BOOTSTRAP: kafka:29092
+      DATABASE_URL: postgresql://hidden:hidden-local@postgres:5432/hidden
+      ORTHANC_URL: http://orthanc:8042
+    depends_on:
+      postgres: {condition: service_healthy}
+    ports: ["127.0.0.1:8000:8000"]
+  materializer:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+    command: ["python", "-m", "services.materializer"]
+    environment: *app
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    restart: on-failure
+  inference:
+    profiles: [inference]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.inference
+    environment:
+      <<: *app
+      MODEL_PATH: /models/model.pt
+      MODEL_VERSION: ${MODEL_VERSION:-research-v1}
+    volumes: ["./models:/models:ro"]
+    depends_on:
+      kafka: {condition: service_healthy}
+    restart: on-failure
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.3.0
+    volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro", "./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:12.0.0
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+volumes:
+  kafka:
+  postgres:
+  orthanc:
+  checkpoints:

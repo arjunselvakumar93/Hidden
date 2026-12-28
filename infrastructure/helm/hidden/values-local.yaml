@@ -1,0 +1,2 @@
+imagePullPolicy: Never
+replicas: 1

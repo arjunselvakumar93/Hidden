@@ -1,0 +1,25 @@
+# Requires Flink Kubernetes Operator 1.10.x and an image built from streaming/Dockerfile.
+apiVersion: flink.apache.org/v1beta1
+kind: FlinkDeployment
+metadata:
+  name: hidden-flink
+  namespace: hidden-streaming
+spec:
+  image: hidden-flink:0.1.0
+  imagePullPolicy: IfNotPresent
+  flinkVersion: v1_20
+  serviceAccount: flink
+  flinkConfiguration:
+    taskmanager.numberOfTaskSlots: "2"
+    execution.checkpointing.interval: 30s
+    restart-strategy.type: fixed-delay
+    restart-strategy.fixed-delay.attempts: "5"
+    restart-strategy.fixed-delay.delay: 10s
+  jobManager:
+    resource:
+      memory: "1024m"
+      cpu: 1
+  taskManager:
+    resource:
+      memory: "1536m"
+      cpu: 1

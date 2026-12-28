@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: Hidden
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards
