@@ -11,3 +11,5 @@ Before enabling fault-recovery tests, configure durable shared checkpoints and s
 For Fluss 0.8, follow the official Helm deployment at https://fluss.apache.org/docs/0.8/install-deploy/deploying-with-helm/ and provision its required ZooKeeper ensemble separately. Configure coordinator DNS, storage and the compatible Flink connector before running lakehouse/fluss.sql. For Iceberg, provision a compatible REST catalog and object storage, then configure the official runtime connector.
 
 No cluster deployment was executed in the development environment.
+
+Optional SQL jobs: streaming/windows.sql calculates minute windows using event time and a 30-second watermark; late events beyond the watermark are excluded. The lakehouse result-source.sql and result-writes.sql files define an independent result pipeline after both catalog DDL files are loaded. Fluss updates the live result per correlation and Iceberg appends deduplicated historical results. These jobs require runtime validation, compatible connectors and actual catalog endpoints.
