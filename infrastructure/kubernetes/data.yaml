@@ -75,7 +75,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: orthanc
-          image: orthancteam/orthanc:24.12.3
+          image: orthancteam/orthanc:25.4.0
           env:
             - {name: ORTHANC__REMOTE_ACCESS_ALLOWED, value: "true"}
             - {name: ORTHANC__AUTHENTICATION_ENABLED, value: "true"}

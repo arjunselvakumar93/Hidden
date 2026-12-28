@@ -41,7 +41,7 @@ services:
       timeout: 5s
       retries: 20
   orthanc:
-    image: orthancteam/orthanc:24.12.3
+    image: orthancteam/orthanc:25.4.0
     environment:
       ORTHANC__REMOTE_ACCESS_ALLOWED: "true"
       ORTHANC__AUTHENTICATION_ENABLED: "true"
@@ -124,8 +124,49 @@ services:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports: ["127.0.0.1:3000:3000"]
+  zookeeper:
+    profiles: [lakehouse]
+    image: zookeeper:3.8.4
+    environment:
+      ZOO_4LW_COMMANDS_WHITELIST: ruok
+    volumes: [fluss-zookeeper:/data]
+  coordinator-server:
+    profiles: [lakehouse]
+    image: apache/fluss:0.8.0-incubating
+    command: coordinatorServer
+    depends_on: [zookeeper]
+    environment:
+      FLUSS_PROPERTIES: |
+        zookeeper.address: zookeeper:2181
+        bind.listeners: FLUSS://0.0.0.0:9123
+        advertised.listeners: FLUSS://coordinator-server:9123
+        internal.listener.name: FLUSS
+        remote.data.dir: /tmp/fluss/remote-data
+        default.replication.factor: 1
+    volumes: [fluss-remote:/tmp/fluss/remote-data]
+  tablet-server:
+    profiles: [lakehouse]
+    image: apache/fluss:0.8.0-incubating
+    command: tabletServer
+    depends_on: [coordinator-server]
+    environment:
+      FLUSS_PROPERTIES: |
+        zookeeper.address: zookeeper:2181
+        bind.listeners: FLUSS://0.0.0.0:9123
+        advertised.listeners: FLUSS://tablet-server:9123
+        internal.listener.name: FLUSS
+        tablet-server.id: 0
+        data.dir: /tmp/fluss/tablet-data
+        remote.data.dir: /tmp/fluss/remote-data
+    volumes:
+      - fluss-tablet:/tmp/fluss/tablet-data
+      - fluss-remote:/tmp/fluss/remote-data
 volumes:
   kafka:
   postgres:
   orthanc:
   checkpoints:
+
+  fluss-zookeeper:
+  fluss-remote:
+  fluss-tablet:

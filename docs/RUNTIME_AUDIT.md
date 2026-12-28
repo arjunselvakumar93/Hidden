@@ -41,3 +41,5 @@ Docker Desktop requires repair/startup on the interactive Windows account and a 
 - Verified Iceberg through a real JDBC catalog and S3-compatible SeaweedFS store, including a restart persistence query.
 - Fluss table metadata and sink submission succeeded, but key-value replicas failed. Direct RocksDB JNI load produced UnsatisfiedLinkError; PE import inspection of the bundled Windows DLL showed MSVCP140D.dll, VCRUNTIME140D.dll, VCRUNTIME140_1D.dll and ucrtbased.dll. Those are debug runtime dependencies rather than the standard installed release runtime. Fluss officially documents Unix-like support. Use its supported Linux container deployment after Docker is repaired.
 - Native recovery and browser tests were actually executed. Docker/Kubernetes remains blocked by host prerequisites.
+
+The first Linux CI run exposed two additional cross-platform issues: uppercase Compose filename was not discovered on Linux, and the original Orthanc tag did not exist. The Compose file was renamed to compose.yaml and Orthanc 25.4.0 was verified against Docker Hub before configuration was updated.

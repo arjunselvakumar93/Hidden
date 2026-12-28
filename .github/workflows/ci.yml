@@ -2,6 +2,9 @@ name: Verify
 on: [push, pull_request]
 permissions:
   contents: read
+concurrency:
+  group: verify-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 jobs:
   python:
     runs-on: ubuntu-24.04
@@ -61,10 +64,38 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8000/api/overview | jq -e '.studies==3'
           curl -fsS http://127.0.0.1:8000/api/streaming | jq -e 'any(.[]; .event_type=="inference.requested" and .events==3)'
+      - name: Verify Fluss live-state writes on Linux
+        run: |
+          set -euo pipefail
+          docker compose --profile lakehouse up -d zookeeper coordinator-server tablet-server
+          # CI uses the real validated synthetic study event and no fabricated inference prediction.
+          sed 's/inference.completed;inference.failed/study.validated/' lakehouse/fluss-compose.sql > /tmp/fluss-ci.sql
+          docker compose cp /tmp/fluss-ci.sql jobmanager:/tmp/fluss-ci.sql
+          for i in {1..5}; do
+            docker compose exec -T jobmanager /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=jobmanager -f /tmp/fluss-ci.sql | tee /tmp/fluss-submit.log
+            if grep -q 'Job ID:' /tmp/fluss-submit.log; then break; fi
+            sleep 10
+          done
+          grep -q 'Job ID:' /tmp/fluss-submit.log
+          correlation=$(curl -fsS http://127.0.0.1:8000/api/studies?limit=1 | jq -r '.[0].payload.correlation_id')
+          test -n "$correlation"
+          cat > /tmp/fluss-query.sql <<SQL
+          SET 'execution.runtime-mode' = 'batch';
+          SET 'sql-client.execution.result-mode' = 'tableau';
+          CREATE CATALOG hidden_live WITH ('type'='fluss','bootstrap.servers'='coordinator-server:9123');
+          SELECT event_type FROM hidden_live.hidden.study_state WHERE correlation_id='$correlation';
+          SQL
+          docker compose cp /tmp/fluss-query.sql jobmanager:/tmp/fluss-query.sql
+          for i in {1..6}; do
+            docker compose exec -T jobmanager /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=jobmanager -f /tmp/fluss-query.sql | tee /tmp/fluss-query.log
+            if grep -E '\|[[:space:]]*study.validated[[:space:]]*\|' /tmp/fluss-query.log; then break; fi
+            sleep 10
+          done
+          grep -E '\|[[:space:]]*study.validated[[:space:]]*\|' /tmp/fluss-query.log
       - if: failure()
         run: docker compose logs --tail=80
       - if: always()
-        run: docker compose down
+        run: docker compose --profile lakehouse down
   kubernetes-smoke:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
