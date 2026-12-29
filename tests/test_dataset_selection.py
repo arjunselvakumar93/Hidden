@@ -1,5 +1,6 @@
 from scripts.download_tcia import select_series
 
+
 def test_select_distinct_studies_and_modalities():
     rows = [
         {"SeriesInstanceUID": "3", "StudyInstanceUID": "a", "Modality": "DX"},

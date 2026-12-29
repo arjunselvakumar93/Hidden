@@ -1,10 +1,12 @@
 """Measure API request latency separately from inference throughput."""
+
 import argparse
 import json
 import platform
 import statistics
 import time
 from urllib.request import urlopen
+
 
 def run(url: str, count: int):
     samples = []
@@ -15,12 +17,19 @@ def run(url: str, count: int):
             if response.status != 200:
                 raise RuntimeError(response.status)
             response.read()
-        samples.append((time.monotonic()-start)*1000)
-    elapsed = time.monotonic()-started
+        samples.append((time.monotonic() - start) * 1000)
+    elapsed = time.monotonic() - started
     quantiles = statistics.quantiles(samples, n=100, method="inclusive")
-    return {"machine": platform.machine(), "platform": platform.platform(),
-            "requests": count, "requests_per_second": count/elapsed,
-            "p50_ms": statistics.median(samples), "p95_ms": quantiles[94], "p99_ms": quantiles[98]}
+    return {
+        "machine": platform.machine(),
+        "platform": platform.platform(),
+        "requests": count,
+        "requests_per_second": count / elapsed,
+        "p50_ms": statistics.median(samples),
+        "p95_ms": quantiles[94],
+        "p99_ms": quantiles[98],
+    }
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

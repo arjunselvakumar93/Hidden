@@ -76,6 +76,32 @@
       "default": null,
       "title": "Model Version"
     },
+    "archive_key": {
+      "anyOf": [
+        {
+          "pattern": "^dicom/[a-f0-9]{64}\\.dcm$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Archive Key"
+    },
+    "retry_count": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Retry Count"
+    },
     "score_target": {
       "anyOf": [
         {

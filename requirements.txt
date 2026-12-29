@@ -7,3 +7,4 @@ httpx==0.28.1
 pydicom==3.0.1
 numpy==1.26.4
 prometheus-client==0.21.1
+boto3==1.38.23

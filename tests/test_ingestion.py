@@ -3,12 +3,14 @@ import pydicom
 from scripts.synthetic_dicom import create
 from services.replay import inspect
 
+
 def test_synthetic_dicom(tmp_path):
     path = tmp_path / "synthetic.dcm"
     create(path)
     study, modality = inspect(path)
     assert len(study) == 64
     assert modality == "DX"
+
 
 def test_reject_unverified(tmp_path):
     path = tmp_path / "synthetic.dcm"

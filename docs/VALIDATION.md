@@ -65,3 +65,27 @@ See docs/benchmarks.md for numeric measurements. No full cluster or sustained th
 - https://fluss.apache.org/docs/0.8/install-deploy/deploying-local-cluster/
 - https://iceberg.apache.org/docs/1.8.1/jdbc/
 - https://github.com/seaweedfs/seaweedfs/wiki/Quick-Start-with-weed-mini
+
+## Phase 2 validation (2026-12-29)
+
+| Test | Result |
+| --- | --- |
+| Linux CI Compose | Kafka, PostgreSQL, Orthanc, Flink, API and projection started; three generated synthetic DICOM studies produced real inference requests. Fluss readback still pending. |
+| Isolated kind CI | Strimzi Kafka/KRaft and topics Ready; PostgreSQL 5Gi and Orthanc 10Gi claims bound; Helm deployed API and materializer; three synthetic DICOM studies reached the API. |
+| Kubernetes resilience | API pod recreated in 5 seconds; deployment scaled to 2 ready replicas and retained all 3 records. |
+| S3 DICOM archive | 19 previously approved frontal copies replayed and downloaded from SeaweedFS; SHA-256 verified all 19 objects (181,025,250 bytes). |
+| Python | 20 passed, 3 live integration tests skipped because the original native broker is down. Ruff checks passed. |
+
+CI evidence: [run 52502375454](https://github.com/arjunselvakumar93/Hidden/actions/runs/52502375454). The temporary CI cluster was removed during cleanup. The laptop has no working Docker Linux engine or WSL2 runtime, so the Kubernetes smoke test runs on a GitHub-hosted Linux runner. This smoke profile has Kafka, Orthanc, PostgreSQL and API/projection; Flink operator, inference, Fluss and historical lakehouse have not been validated in Kubernetes.
+
+The native PostgreSQL/API still report 19 completed studies. The original Windows Kafka log directory is preserved, but its broker failed on a memory-mapped segment rename during retention cleanup. Both task managers failed with metaspace exhaustion, leaving the job manager reachable with zero task managers. A separate local Kafka test instance was used for metadata benchmarks and archive replay. SeaweedFS restarted on its existing data directory following a heartbeat panic. The archive replay is not a second model evaluation. The new stage-ranked Fluss table and append-only log SQL require live Linux verification.
+
+### Native benchmark (isolated Kafka, three partitions)
+
+| Events | Sent/received | Missing/duplicate | End lag | Publish/s | Round trip/s | p50 ms | p95 ms | p99 ms | Broker RSS MiB |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 100/100 | 0/0 | 0 | 90.67 | 35.10 | 1306.55 | 1310.14 | 1310.86 | 366.2 |
+| 1,000 | 1000/1000 | 0/0 | 0 | 1875.52 | 375.22 | 1121.08 | 1133.93 | 1141.27 | 353.7 |
+| 10,000 | 10000/10000 | 0/0 | 0 | 16100.38 | 3696.23 | 1087.65 | 1168.97 | 1188.10 | 386.1 |
+
+`python -m benchmarks.kafka_burst` measures batch publication followed by consumption and commit, including consumer startup and queue time. It does not measure medical pipeline latency. The 10k run distributed 3347/3291/3362 records across partitions; host memory utilization ranged from 92.3% to 92.6%. See earlier results above for actual model and streaming measurements.

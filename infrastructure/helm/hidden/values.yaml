@@ -9,3 +9,10 @@ inference:
   enabled: false
   image: hidden-inference:0.1.0
   modelClaim: hidden-models
+
+  replicas: 1
+  autoscaling:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 3
+    targetCPUUtilizationPercentage: 70

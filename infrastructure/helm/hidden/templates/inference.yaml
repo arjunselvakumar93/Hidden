@@ -4,7 +4,9 @@ kind: Deployment
 metadata:
   name: hidden-inference
 spec:
-  replicas: 1
+  {{- if not .Values.inference.autoscaling.enabled }}
+  replicas: {{ .Values.inference.replicas }}
+  {{- end }}
   selector:
     matchLabels: {app: hidden-inference}
   template:
@@ -12,6 +14,7 @@ spec:
       labels: {app: hidden-inference}
     spec:
       serviceAccountName: hidden-app
+      terminationGracePeriodSeconds: 120
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

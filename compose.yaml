@@ -56,8 +56,9 @@ services:
       FLINK_PROPERTIES: |
         jobmanager.rpc.address: jobmanager
         jobmanager.memory.process.size: 1024m
-        taskmanager.memory.process.size: 1536m
-        taskmanager.numberOfTaskSlots: 2
+        taskmanager.memory.process.size: 2048m
+        taskmanager.memory.jvm-metaspace.size: 512m
+        taskmanager.numberOfTaskSlots: 4
         state.checkpoints.dir: file:///opt/flink/checkpoints
     volumes: [checkpoints:/opt/flink/checkpoints]
   taskmanager:

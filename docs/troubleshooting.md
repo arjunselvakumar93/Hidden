@@ -1,0 +1,7 @@
+# Local runtime troubleshooting
+
+The laptop has firmware virtualization enabled, but the Windows hypervisor is absent and WSL is not functional. Docker Desktop's Linux daemon pipe is missing. In an administrator terminal, follow the official [WSL installation](https://learn.microsoft.com/windows/wsl/install) and [Docker Desktop Windows installation](https://docs.docker.com/desktop/setup/install/windows-install/) instructions. Reboot when required, enable the WSL2 backend and confirm `wsl --status`, `wsl --list --verbose`, and `docker version` show a working Linux server. Use the existing backed-up Docker installation only for recovery via official tooling.
+
+Run `docker compose config --quiet`, start the core services, then enable optional profiles independently. The 16 GiB laptop was already above 92% memory usage during the Kafka burst; stop unneeded development processes before launching additional JVM or model workers. Preserve Kafka, PostgreSQL, object storage and Orthanc data volumes; avoid volume removal during troubleshooting.
+
+Native Fluss tablet initialization fails because RocksDB JNI imports Windows debug CRT libraries. Use the Linux Fluss profile. Native Flink task managers previously ran out of metaspace; Compose now reserves a larger metaspace and four slots. Revalidate checkpoints and consumer lag after any restart. A reachable Flink job manager with zero task managers is degraded.

@@ -153,3 +153,16 @@ spec:
   replicas: 1
   config:
     retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: pipeline.fluss.audit
+  namespace: hidden-streaming
+  labels:
+    strimzi.io/cluster: hidden
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000

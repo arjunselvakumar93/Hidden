@@ -57,3 +57,9 @@ The Windows runtime fallback has been exercised on real TCIA imaging data withou
 - Grafana: http://127.0.0.1:13000 (local test account hidden / hidden-local)
 
 The native PostgreSQL, Kafka, Flink, Orthanc, inference worker, API projection, SeaweedFS object storage, Iceberg sink and monitoring were tested on the named loopback ports. See docs/VALIDATION.md and docs/benchmarks.md for measured evidence and docs/data-sources.md for data provenance. Fluss table initialization is blocked by its bundled Windows RocksDB debug runtime. Use the supported Linux container profile once Docker Desktop is repaired. Kubernetes testing requires the explicit kind-hidden-dev context.
+
+## Phase 2 runtime status
+
+The Linux CI kind smoke test has validated Kafka, persistent PostgreSQL/Orthanc volumes, the Helm API and projection, synthetic ingestion, pod replacement and two API replicas. See [validation evidence](docs/VALIDATION.md), [CI and release](docs/ci-cd.md), and [runtime troubleshooting](docs/troubleshooting.md). Full distributed model and lakehouse deployment remains to be verified.
+
+Optional DICOM archive: set `IMAGE_ARCHIVE_ENDPOINT` and `IMAGE_ARCHIVE_BUCKET`, and provide S3 credentials through the normal AWS SDK credential chain. Replay stores content-addressed, SHA-256-verified bytes, then publishes metadata references only. Use `python -m scripts.verify_archive` to verify stored objects against the actual Kafka references.
