@@ -11,6 +11,8 @@ spec:
   serviceAccount: flink
   flinkConfiguration:
     taskmanager.numberOfTaskSlots: "4"
+    kubernetes.jobmanager.cpu.limit-factor: "5.0"
+    kubernetes.taskmanager.cpu.limit-factor: "6.0"
     taskmanager.memory.jvm-metaspace.size: "512m"
     state.checkpoints.dir: file:///opt/flink/checkpoints
     state.savepoints.dir: file:///opt/flink/checkpoints/savepoints
@@ -34,8 +36,8 @@ spec:
   jobManager:
     resource:
       memory: "1024m"
-      cpu: 1
+      cpu: 0.2
   taskManager:
     resource:
       memory: "2048m"
-      cpu: 1
+      cpu: 0.3
