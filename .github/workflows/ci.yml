@@ -75,6 +75,12 @@ jobs:
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.61.1 image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 hidden-api
       - name: Run real Compose services
+        env:
+          ICEBERG_S3_ENDPOINT: http://object-store:8333
+          FLUSS_SQL_GATEWAY_URL: http://sql-gateway:8083
+          FLUSS_BOOTSTRAP: coordinator-server:9123
+          AWS_ACCESS_KEY_ID: hidden-dev
+          AWS_SECRET_ACCESS_KEY: hidden-local-test
         run: docker compose up -d --build --wait --wait-timeout 180 kafka postgres orthanc jobmanager taskmanager api materializer
       - name: Verify Flink and submit Hidden SQL
         run: |
@@ -201,6 +207,17 @@ jobs:
           echo "Fluss tablet restart to successful read seconds: $(($(date +%s)-started))"
           reader=$(grep -oE '[a-f0-9]{32}' /tmp/fluss-reader.log | tail -1)
           curl -fsS -X PATCH "http://127.0.0.1:8081/jobs/$reader?mode=cancel"
+          docker compose --profile lakehouse up -d sql-gateway
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:8083/v1/info; then break; fi
+            sleep 2
+          done
+          correlation=$(curl -fsS http://127.0.0.1:8000/api/studies?limit=1 | jq -r '.[0].payload.correlation_id')
+          for i in {1..4}; do
+            if curl -fsS --max-time 40 "http://127.0.0.1:8000/api/live-state/$correlation" | jq -e '.status=="reachable" and .state.event_type=="inference.completed"'; then break; fi
+            sleep 3
+          done
+          curl -fsS --max-time 40 "http://127.0.0.1:8000/api/live-state/$correlation" | jq -e '.status=="reachable" and .state.event_type=="inference.completed"'
       - name: Verify Iceberg history and object storage recovery
         timeout-minutes: 6
         run: |
@@ -234,6 +251,7 @@ jobs:
         run: |
           set -euo pipefail
           docker compose --profile monitoring up -d --build metrics-exporter prometheus grafana
+          curl -fsS http://127.0.0.1:8000/api/history/storage | jq -e 'any(.tables[]; .records==9 and .snapshot_count>0)'
           for i in {1..30}; do
             if curl -fsS -G http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=hidden_flink_taskmanagers' | jq -e 'any(.data.result[]; .value[1] | tonumber > 0)'; then break; fi
             sleep 3
@@ -303,6 +321,24 @@ jobs:
           jq -e '.insert_false_observed and .update_true_observed' /tmp/cdc-result.json
           python -m scripts.verify_dead_letter | jq -e '.sanitized_dead_letter_observed'
           curl -fsS http://127.0.0.1:8000/api/overview | jq -e '.studies==33 and .completed==33 and .failed==0'
+      - name: Verify out-of-order and late event-time windows
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          # Free two slots only after recording historical and CDC results.
+          for log in /tmp/iceberg-submit.log /tmp/hidden-cdc.log; do
+            jid=$(grep -oE '[a-f0-9]{32}' "$log" | tail -1)
+            curl -fsS -X PATCH "http://127.0.0.1:8081/jobs/$jid?mode=cancel"
+          done
+          python -m scripts.verify_event_windows --create-topics
+          sed -e 's/study.received;study.validated;inference.requested;inference.completed;inference.failed/pipeline.window.test/g' -e 's/pipeline.metrics/pipeline.window.tumbling.test/g' streaming/windows.sql > /tmp/hidden-window.sql
+          sed -e 's/study.received;study.validated;inference.requested;inference.completed;inference.failed/pipeline.window.test/g' -e 's/pipeline.metrics.sliding/pipeline.window.sliding.test/g' streaming/sliding-windows.sql > /tmp/hidden-sliding.sql
+          for job in hidden-window hidden-sliding; do
+            docker compose cp "/tmp/$job.sql" "jobmanager:/tmp/$job.sql"
+            timeout 90s docker compose exec -T jobmanager /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=jobmanager -f "/tmp/$job.sql" | tee "/tmp/$job.log"
+            grep -q 'Job ID:' "/tmp/$job.log"
+          done
+          python -m scripts.verify_event_windows | jq -e '.late_event_excluded and .tumbling_count==3 and .sliding_counts==[3,3]'
       - if: failure()
         run: docker compose --profile lakehouse --profile archive --profile inference --profile monitoring logs --tail=80
       - if: always()
@@ -410,6 +446,8 @@ jobs:
           kubectl --context kind-hidden-dev -n hidden-streaming rollout status statefulset/zookeeper --timeout=300s
           kubectl --context kind-hidden-dev -n hidden-streaming rollout status statefulset/fluss-coordinator --timeout=300s
           kubectl --context kind-hidden-dev -n hidden-streaming rollout status statefulset/fluss-tablet --timeout=300s
+          kubectl --context kind-hidden-dev -n hidden-streaming rollout status deployment/sql-gateway --timeout=180s
+          kubectl --context kind-hidden-dev -n hidden-app create secret generic hidden-iceberg-read --from-literal=AWS_ACCESS_KEY_ID=hidden-dev --from-literal=AWS_SECRET_ACCESS_KEY=hidden-local-test
           kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/model-pvc.yaml
           kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-materializer -- env AWS_ACCESS_KEY_ID=hidden-dev AWS_SECRET_ACCESS_KEY=hidden-local-test IMAGE_ARCHIVE_ENDPOINT=http://object-store.hidden-data.svc.cluster.local:8333 IMAGE_ARCHIVE_BUCKET=hidden-imaging python -c "from services.archive import ImageArchive; a=ImageArchive.from_environment(); existing={b['Name'] for b in a.client.list_buckets()['Buckets']}; [a.client.create_bucket(Bucket=b) for b in ('hidden-imaging','hidden-history') if b not in existing]"
           helm upgrade --install hidden infrastructure/helm/hidden -n hidden-app --kube-context kind-hidden-dev -f infrastructure/helm/hidden/values-local.yaml -f infrastructure/helm/hidden/values-full.yaml -f infrastructure/helm/hidden/values-kind.yaml --wait --timeout 5m
@@ -449,11 +487,13 @@ jobs:
             sleep 5
           done
           grep -E '\|[[:space:]]*inference.completed[[:space:]]*\|' /tmp/kind-fluss-read.log
+          kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; r=httpx.get('http://127.0.0.1:8000/api/live-state/$correlation',timeout=40).json(); print(r); assert r['status']=='reachable' and r['state']['event_type']=='inference.completed'"
           for i in {1..6}; do
             if submit_sql kind-history-read lakehouse/iceberg-verify-compose.sql && grep -E '\|[[:space:]]*6[[:space:]]*\|[[:space:]]*6[[:space:]]*\|' /tmp/kind-history-read.log; then break; fi
             sleep 5
           done
           grep -E '\|[[:space:]]*6[[:space:]]*\|[[:space:]]*6[[:space:]]*\|' /tmp/kind-history-read.log
+          kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; r=httpx.get('http://127.0.0.1:8000/api/history/storage').json(); print(r); assert any(t['records']==6 and t['snapshot_count']>0 for t in r['tables'])"
       - name: Deploy Kubernetes monitoring and verify real metrics
         timeout-minutes: 6
         run: |

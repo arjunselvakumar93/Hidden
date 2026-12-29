@@ -1,4 +1,11 @@
 name: hidden
+x-app: &app
+  KAFKA_BOOTSTRAP: kafka:29092
+  DATABASE_URL: postgresql://hidden:hidden-local@postgres:5432/hidden
+  ORTHANC_URL: http://orthanc:8042
+  FLINK_REST_URL: http://jobmanager:8081
+  PROMETHEUS_URL: http://prometheus:9090
+  GRAFANA_URL: http://grafana:3000
 services:
   kafka:
     image: apache/kafka:3.9.0
@@ -71,13 +78,13 @@ services:
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile
-    environment: &app
-      KAFKA_BOOTSTRAP: kafka:29092
-      DATABASE_URL: postgresql://hidden:hidden-local@postgres:5432/hidden
-      ORTHANC_URL: http://orthanc:8042
-      FLINK_REST_URL: http://jobmanager:8081
-      PROMETHEUS_URL: http://prometheus:9090
-      GRAFANA_URL: http://grafana:3000
+    environment:
+      <<: *app
+      ICEBERG_S3_ENDPOINT: ${ICEBERG_S3_ENDPOINT:-}
+      FLUSS_SQL_GATEWAY_URL: ${FLUSS_SQL_GATEWAY_URL:-}
+      FLUSS_BOOTSTRAP: ${FLUSS_BOOTSTRAP:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
     depends_on:
       postgres: {condition: service_healthy}
     ports: ["127.0.0.1:8000:8000"]
@@ -165,6 +172,21 @@ services:
         remote.data.dir: /tmp/fluss/remote-data
         default.replication.factor: 1
     volumes: [fluss-remote:/tmp/fluss/remote-data]
+  sql-gateway:
+    profiles: [lakehouse]
+    build: ./streaming
+    command: ["/opt/flink/bin/sql-gateway.sh", "start-foreground"]
+    depends_on: [jobmanager]
+    environment:
+      FLINK_PROPERTIES: |
+        sql-gateway.endpoint.type: rest
+        sql-gateway.endpoint.rest.address: 0.0.0.0
+        sql-gateway.endpoint.rest.bind-address: 0.0.0.0
+        sql-gateway.endpoint.rest.port: 8083
+        jobmanager.rpc.address: jobmanager
+        rest.address: jobmanager
+        execution.target: remote
+    ports: ["127.0.0.1:8083:8083"]
   tablet-server:
     profiles: [lakehouse]
     image: apache/fluss:0.8.0-incubating

@@ -36,3 +36,5 @@ The isolated native Kafka 100, 1,000 and 10,000-event burst results are in `VALI
 `python -m benchmarks.pipeline_inference data/new-synthetic-batch --count 12` generates and processes a fresh synthetic workload, measures wall-clock throughput, checks correlation uniqueness and reports batch-specific worker and pipeline latency percentiles. Use a fresh directory, a running isolated pipeline and a fixed replica count. The CI benchmark runs equal batches at one and two inference replicas, then computes observed speedup and efficiency.
 
 Patched-parser real model rerun: 19/19 approved frontal DICOMs processed, zero failures, 4.79 forward-pass images/s, p50 194.73 ms, p95 327.50 ms and p99 345.11 ms. This repeats the same source studies for engineering comparison.
+
+The 12-image synthetic scaling batches in run 52525513837 completed 12/12 with a single worker in 5.399 seconds (2.223 images/s) and with two workers in 3.340 seconds (3.592 images/s); 1.616x speedup and 80.79% scaling efficiency. Worker p95 was 260.18 ms versus 343.40 ms and pipeline p95 1846.35 ms versus 1839.85 ms. This includes archive, ingestion, streaming, model execution and result observation.

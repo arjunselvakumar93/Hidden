@@ -109,3 +109,18 @@ A stricter local privacy gate rejects unprepared patient IDs and nonempty identi
 The patched pydicom 3.0.2 parser and unchanged checksummed model successfully processed the same 19 approved frontal medical images in a new local CPU forward-pass benchmark: 19 successes, 0 failures, p50 194.73 ms, p95 327.50 ms, p99 345.11 ms and 4.79 images/s. The results are experimental scores and the workload is a repeated measurement of the same approved studies.
 
 Run 52523035589, commit 1224cd6, passed the full Compose job, including real Prometheus queries for Flink managers, checkpoints, Kafka group lag/audit topic offsets, Iceberg catalog tables and inference requests, the API's 9-sample operational latency endpoint and Grafana dashboards. Recovery repeated with 16 seconds for Fluss tablet, 12 seconds for Iceberg after object storage and 2 seconds for PostgreSQL projection. The pinned Flink Operator source chart resolved the archive timeout. The full kind extension failed at scheduling: four additional storage workloads were Pending with Insufficient cpu. The earlier smoke stages succeeded. Development CPU reservations were lowered while keeping bounded CPU limits and unchanged memory budgets; next CI run retests the profile.
+
+The historical analytics view now reads actual Iceberg aggregate metadata through FastAPI and the private S3 endpoint. Native `/api/history/storage` returned 19 historical rows, 17 retained snapshots and one data file. The refreshed six-view browser test passed and the screenshot shows those real counts alongside recorded event activity.
+
+Run [52525513837](https://github.com/arjunselvakumar93/Hidden/actions/runs/52525513837) (commit `8b9b359`) passed the full Compose job, Python, frontend and secret scan. It verified 33 unique historical results after the two additional batches and read the earlier nine-row snapshot (ID 4329373510361745196) through an actual Iceberg snapshot query. Real PostgreSQL policy CDC insert/update observations were 4104.03 ms and 632.75 ms; a malformed synthetic event produced a sanitized metadata-only dead letter, with all 33 studies completed and zero failures. Repeated recovery timings: Fluss tablet 13 s, object-store/Iceberg 17 s, PostgreSQL 3 s.
+
+| CPU workers | Synthetic images | Completed / failed | Wall s | Images/s | Worker p50/p95/p99 ms | Pipeline p50/p95/p99 ms |
+| ---: | ---: | --- | ---: | ---: | --- | --- |
+| 1 | 12 | 12 / 0 | 5.399 | 2.223 | 145.3 / 260.18 / 303.54 | 1279.5 / 1846.35 / 1874.07 |
+| 2 | 12 | 12 / 0 | 3.340 | 3.592 | 173.89 / 343.4 / 435.92 | 1184.0 / 1839.85 / 1915.97 |
+
+Observed speedup 1.616x; scaling efficiency 80.79%. Post-batch container memory was 322.6 MiB for one inference worker and 322.6 + 319.1 MiB for two. Flink task manager was approximately 960 MiB and job manager approximately 521-527 MiB. These are point-in-time container snapshots, not peak memory or sustained CPU averages.
+
+The patched API image scan reduced the six high Python findings to one (obsolete setuptools 70.3.0 bootstrap content; installed setuptools 84.2.1 had zero reported findings). Debian's 53 high-severity findings remained, with no critical findings or fixed Debian versions shown in the report. The runtime Dockerfiles remove the specific obsolete bootstrap wheel when present; repeat scanning is required.
+
+The revised kind deployment successfully scheduled the previously Pending data and lakehouse workloads and reached combined workload ingestion. The S3 upload then timed out because SeaweedFS advertised a ClusterIP service that exposed only its S3 port, leaving its internal volume port 9340 unreachable. The fix advertises the pod IP for internal storage communication and keeps S3 access on its private service.

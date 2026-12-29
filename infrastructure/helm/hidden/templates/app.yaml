@@ -27,6 +27,9 @@ spec:
           imagePullPolicy: {{ .Values.imagePullPolicy }}
           envFrom:
             - secretRef: {name: {{ .Values.secretName }}}
+            {{- if .Values.runtimeSecretName }}
+            - secretRef: {name: {{ .Values.runtimeSecretName }}}
+            {{- end }}
           {{- if .Values.runtime }}
           env:
             {{- range $name, $value := .Values.runtime }}

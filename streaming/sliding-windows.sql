@@ -10,7 +10,7 @@ CREATE TABLE events (
  'topic'='study.received;study.validated;inference.requested;inference.completed;inference.failed',
  'properties.bootstrap.servers'='kafka:29092',
  'properties.group.id'='hidden-sliding-v1', 'scan.startup.mode'='earliest-offset',
- 'format'='json', 'json.timestamp-format.standard'='ISO-8601'
+ 'format'='json', 'json.timestamp-format.standard'='ISO-8601', 'json.ignore-parse-errors'='true'
 );
 CREATE TABLE metrics (
  window_start TIMESTAMP(3), window_end TIMESTAMP(3),

@@ -21,7 +21,11 @@ spec:
       containers:
         - name: seaweedfs
           image: chrislusf/seaweedfs:4.27
-          args: ["mini", "-dir=/data", "-ip=object-store", "-ip.bind=0.0.0.0", "-s3.port=8333", "-webdav=false", "-admin.ui=false", "-master.telemetry=false", "-s3.port.iceberg=0"]
+          args: ["mini", "-dir=/data", "-ip=$(POD_IP)", "-ip.bind=0.0.0.0", "-s3.port=8333", "-webdav=false", "-admin.ui=false", "-master.telemetry=false", "-s3.port.iceberg=0"]
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef: {fieldPath: status.podIP}
           envFrom:
             - secretRef: {name: hidden-object-store}
           ports: [{name: s3, containerPort: 8333}]
@@ -190,3 +194,44 @@ spec:
       spec:
         accessModes: [ReadWriteOnce]
         resources: {requests: {storage: 5Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: sql-gateway, namespace: hidden-streaming}
+spec:
+  selector: {app: hidden-sql-gateway}
+  ports: [{port: 8083, targetPort: 8083}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sql-gateway, namespace: hidden-streaming}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: hidden-sql-gateway}
+  template:
+    metadata:
+      labels: {app: hidden-sql-gateway}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: gateway
+          image: hidden-flink:0.1.0
+          imagePullPolicy: IfNotPresent
+          args: ["/opt/flink/bin/sql-gateway.sh", "start-foreground"]
+          env:
+            - name: FLINK_PROPERTIES
+              value: |
+                sql-gateway.endpoint.type: rest
+                sql-gateway.endpoint.rest.address: 0.0.0.0
+                sql-gateway.endpoint.rest.bind-address: 0.0.0.0
+                sql-gateway.endpoint.rest.port: 8083
+                rest.address: hidden-flink-rest
+                execution.target: remote
+          ports: [{name: http, containerPort: 8083}]
+          startupProbe: {tcpSocket: {port: http}, failureThreshold: 40, periodSeconds: 3}
+          readinessProbe: {tcpSocket: {port: http}}
+          livenessProbe: {tcpSocket: {port: http}}
+          resources:
+            requests: {cpu: 50m, memory: 512Mi}
+            limits: {cpu: "1", memory: 1536Mi}

@@ -33,3 +33,21 @@ def test_operations_reports_unavailable_lag(monkeypatch):
     with TestClient(api.app) as client:
         response = client.get("/api/operations")
         assert response.json() == {**expected, "consumer_lag": None}
+
+
+def test_history_storage_unconfigured(monkeypatch):
+    monkeypatch.delenv("ICEBERG_S3_ENDPOINT", raising=False)
+    with TestClient(api.app) as client:
+        assert client.get("/api/history/storage").json() == {
+            "status": "unconfigured",
+            "tables": [],
+        }
+
+
+def test_fluss_live_state_unconfigured(monkeypatch):
+    monkeypatch.delenv("FLUSS_SQL_GATEWAY_URL", raising=False)
+    with TestClient(api.app) as client:
+        assert client.get(
+            "/api/live-state/7ccf53d9-8673-4f4b-9c52-41bf6c9b1299"
+        ).json() == {"status": "unconfigured", "state": None}
+        assert client.get("/api/live-state/invalid").status_code == 422

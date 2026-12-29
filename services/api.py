@@ -1,12 +1,16 @@
 import time
 import os
+from uuid import UUID
 import httpx
+from botocore.exceptions import BotoCoreError, ClientError
 import psycopg
 from psycopg.rows import dict_row
 from fastapi import FastAPI, Query
 from prometheus_client import Counter, Histogram, make_asgi_app
 from services.config import DATABASE
 from services.telemetry import infrastructure
+from services.history import inspect
+from services.live_state import current_state
 
 app = FastAPI(title="Hidden", version="0.1.0")
 requests = Counter("hidden_api_requests_total", "Requests", ["status"])
@@ -113,3 +117,37 @@ def operations():
         except (httpx.HTTPError, KeyError, ValueError, OverflowError):
             pass
     return {**timing, "consumer_lag": lag}
+
+
+@app.get("/api/history/storage")
+def history_storage():
+    endpoint = os.getenv("ICEBERG_S3_ENDPOINT")
+    if not endpoint:
+        return {"status": "unconfigured", "tables": []}
+    try:
+        tables = []
+        for table in inspect(endpoint):
+            snapshot = next(
+                (
+                    row
+                    for row in table["snapshots"]
+                    if row["snapshot_id"] == table["current_snapshot"]
+                ),
+                {},
+            )
+            tables.append(
+                {
+                    "table": table["table"],
+                    "snapshot_count": table["snapshot_count"],
+                    "records": int(snapshot.get("total_records") or 0),
+                    "data_files": int(snapshot.get("data_files") or 0),
+                }
+            )
+        return {"status": "reachable", "tables": tables}
+    except (psycopg.Error, BotoCoreError, ClientError, KeyError, ValueError):
+        return {"status": "unavailable", "tables": []}
+
+
+@app.get("/api/live-state/{correlation_id}")
+def live_state(correlation_id: UUID):
+    return current_state(correlation_id)
