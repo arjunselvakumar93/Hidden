@@ -5,15 +5,29 @@ import time
 import logging
 
 import httpx
+import psycopg
 from confluent_kafka import Consumer, ConsumerGroupTopicPartitions, TopicPartition
 from confluent_kafka.admin import AdminClient
 from prometheus_client import Gauge, start_http_server
-from services.config import KAFKA
+from services.config import DATABASE, KAFKA
+from services.events import TOPICS
 
 LAG = Gauge(
     "hidden_kafka_consumer_lag",
     "High watermark minus committed offset",
     ["group", "topic", "partition"],
+)
+TOPIC_OFFSET = Gauge(
+    "hidden_kafka_topic_end_offset",
+    "Kafka partition end offset",
+    ["topic", "partition"],
+)
+ICEBERG_TABLES = Gauge(
+    "hidden_iceberg_catalog_tables",
+    "Historical tables registered in the PostgreSQL Iceberg catalog",
+)
+PROJECTION_EVENTS = Gauge(
+    "hidden_projection_events", "Persisted unique projection events", ["event_type"]
 )
 FLINK_TASKMANAGERS = Gauge(
     "hidden_flink_taskmanagers", "Registered Flink task managers"
@@ -43,12 +57,23 @@ GROUPS = [
     "hidden-flink-v1",
     "hidden-policy-join-v1",
     "hidden-windows-v1",
+    "hidden-fluss-lifecycle-v1",
+    "hidden-iceberg-compose-v1",
 ]
 
 
 def collect_kafka(admin, reader):
     LAG.clear()
-    admin.list_topics(timeout=3)
+    metadata = admin.list_topics(timeout=3)
+    TOPIC_OFFSET.clear()
+    for topic in [*TOPICS, "pipeline.fluss.audit", "pipeline.dead-letter"]:
+        if topic not in metadata.topics or metadata.topics[topic].error:
+            continue
+        for partition in metadata.topics[topic].partitions:
+            _, high = reader.get_watermark_offsets(
+                TopicPartition(topic, partition), timeout=3
+            )
+            TOPIC_OFFSET.labels(topic, str(partition)).set(high)
     for group in GROUPS:
         try:
             result = admin.list_consumer_group_offsets(
@@ -103,6 +128,22 @@ def collect_flink(client):
     SOURCE_UP.labels("flink").set(1)
 
 
+def collect_storage():
+    with psycopg.connect(DATABASE, connect_timeout=3) as db:
+        PROJECTION_EVENTS.clear()
+        for event_type, count in db.execute(
+            "SELECT event_type, count(*) FROM events GROUP BY event_type"
+        ):
+            PROJECTION_EVENTS.labels(event_type).set(count)
+        ICEBERG_TABLES.set(float("nan"))
+        if db.execute("SELECT to_regclass('iceberg_tables')").fetchone()[0]:
+            count = db.execute(
+                "SELECT count(*) FROM iceberg_tables WHERE table_namespace='hidden'"
+            ).fetchone()[0]
+            ICEBERG_TABLES.set(count)
+    SOURCE_UP.labels("postgres").set(1)
+
+
 def run():
     start_http_server(
         int(os.getenv("EXPORTER_PORT", "9102")),
@@ -124,6 +165,7 @@ def run():
                 for name, collect in (
                     ("kafka", lambda: collect_kafka(admin, reader)),
                     ("flink", lambda: collect_flink(client)),
+                    ("postgres", collect_storage),
                 ):
                     try:
                         collect()

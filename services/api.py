@@ -1,4 +1,6 @@
 import time
+import os
+import httpx
 import psycopg
 from psycopg.rows import dict_row
 from fastapi import FastAPI, Query
@@ -77,3 +79,37 @@ def streaming():
 @app.get("/api/infrastructure")
 def infrastructure_status():
     return infrastructure()
+
+
+@app.get("/api/operations")
+def operations():
+    timing = query("""SELECT count(*) AS samples,
+        percentile_cont(0.5) WITHIN GROUP (ORDER BY (payload->>'duration_ms')::float) AS inference_p50_ms,
+        percentile_cont(0.95) WITHIN GROUP (ORDER BY (payload->>'duration_ms')::float) AS inference_p95_ms,
+        percentile_cont(0.99) WITHIN GROUP (ORDER BY (payload->>'duration_ms')::float) AS inference_p99_ms,
+        percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM (event_time-(payload->>'received_at')::timestamptz))*1000) AS pipeline_p95_ms
+        FROM events WHERE event_type='inference.completed' AND payload->>'duration_ms' IS NOT NULL""")[
+        0
+    ]
+    lag = None
+    prometheus = os.getenv("PROMETHEUS_URL")
+    if prometheus:
+        try:
+            response = httpx.get(
+                prometheus.rstrip("/") + "/api/v1/query",
+                params={"query": "sum by (group) (hidden_kafka_consumer_lag)"},
+                timeout=2,
+            )
+            response.raise_for_status()
+            data = response.json()
+            if data["status"] == "success" and data["data"]["result"]:
+                lag = [
+                    {
+                        "group": row["metric"]["group"],
+                        "lag": int(float(row["value"][1])),
+                    }
+                    for row in data["data"]["result"]
+                ]
+        except (httpx.HTTPError, KeyError, ValueError, OverflowError):
+            pass
+    return {**timing, "consumer_lag": lag}

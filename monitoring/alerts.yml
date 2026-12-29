@@ -22,3 +22,18 @@ groups:
         for: 2m
         labels: {severity: warning}
         annotations: {summary: Hidden Flink checkpoint duration exceeds thirty seconds}
+
+      - alert: HiddenFlinkNoTaskManagers
+        expr: hidden_flink_taskmanagers == 0
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: No Flink task managers registered}
+      - alert: HiddenCheckpointFailures
+        expr: delta(hidden_flink_checkpoints_failed[5m]) > 0
+        labels: {severity: warning}
+        annotations: {summary: Flink checkpoint failures observed}
+      - alert: HiddenMetricsSourceUnavailable
+        expr: hidden_metrics_source_up == 0
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: A Hidden metrics source is unreachable}

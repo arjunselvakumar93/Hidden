@@ -18,3 +18,18 @@ def test_health_uses_database(monkeypatch):
     monkeypatch.setattr(api, "query", lambda _: [{"?column?": 1}])
     with TestClient(api.app) as client:
         assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_operations_reports_unavailable_lag(monkeypatch):
+    monkeypatch.delenv("PROMETHEUS_URL", raising=False)
+    expected = {
+        "samples": 3,
+        "inference_p50_ms": 10.0,
+        "inference_p95_ms": 20.0,
+        "inference_p99_ms": 25.0,
+        "pipeline_p95_ms": 90.0,
+    }
+    monkeypatch.setattr(api, "query", lambda _: [expected])
+    with TestClient(api.app) as client:
+        response = client.get("/api/operations")
+        assert response.json() == {**expected, "consumer_lag": None}
