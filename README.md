@@ -43,7 +43,7 @@ helm upgrade --install hidden infrastructure/helm/hidden -n hidden-app --kube-co
 
 Roll back a previously deployed revision with `helm rollback hidden REVISION -n hidden-app --kube-context kind-hidden`.
 
-This chart covers API and projection workloads. Full distributed Kubernetes, Fluss, Iceberg, integrated CDC, model evaluation and recovery validation remain open. See docs/VALIDATION.md, docs/kubernetes.md and ROADMAP.md.
+This chart covers API and projection workloads. Linux Compose has verified Fluss, Iceberg, CPU inference, recovery and monitoring; the isolated kind smoke has verified Kafka/Flink operators and persistent application deployment. Full Kubernetes validation is in progress, and clinical evaluation remains open. See docs/VALIDATION.md, docs/kubernetes.md and ROADMAP.md.
 
 ## Verified native Windows runtime
 
@@ -60,6 +60,6 @@ The native PostgreSQL, Kafka, Flink, Orthanc, inference worker, API projection, 
 
 ## Phase 2 runtime status
 
-The Linux CI kind smoke test has validated Kafka, persistent PostgreSQL/Orthanc volumes, the Helm API and projection, synthetic ingestion, pod replacement and two API replicas. See [validation evidence](docs/VALIDATION.md), [CI and release](docs/ci-cd.md), and [runtime troubleshooting](docs/troubleshooting.md). Full distributed model and lakehouse deployment remains to be verified.
+The Linux CI kind smoke test has validated Kafka, persistent PostgreSQL/Orthanc volumes, the Helm API and projection, synthetic ingestion, pod replacement and two API replicas. See [validation evidence](docs/VALIDATION.md), [CI and release](docs/ci-cd.md), and [runtime troubleshooting](docs/troubleshooting.md). Linux distributed model and lakehouse deployment has been verified through Compose; full kind validation is in progress.
 
 Optional DICOM archive: set `IMAGE_ARCHIVE_ENDPOINT` and `IMAGE_ARCHIVE_BUCKET`, and provide S3 credentials through the normal AWS SDK credential chain. Replay stores content-addressed, SHA-256-verified bytes, then publishes metadata references only. Use `python -m scripts.verify_archive` to verify stored objects against the actual Kafka references.

@@ -5,3 +5,30 @@ The laptop has firmware virtualization enabled, but the Windows hypervisor is ab
 Run `docker compose config --quiet`, start the core services, then enable optional profiles independently. The 16 GiB laptop was already above 92% memory usage during the Kafka burst; stop unneeded development processes before launching additional JVM or model workers. Preserve Kafka, PostgreSQL, object storage and Orthanc data volumes; avoid volume removal during troubleshooting.
 
 Native Fluss tablet initialization fails because RocksDB JNI imports Windows debug CRT libraries. Use the Linux Fluss profile. Native Flink task managers previously ran out of metaspace; Compose now reserves a larger metaspace and four slots. Revalidate checkpoints and consumer lag after any restart. A reachable Flink job manager with zero task managers is degraded.
+
+
+## Administrator recovery commands
+
+From an elevated PowerShell, enable WSL without downloading an unnecessary development distribution:
+
+```powershell
+wsl --install --no-distribution
+```
+
+Restart Windows if requested. If Windows reports unavailable optional features, from the elevated terminal enable only the required features, then restart:
+
+```powershell
+dism.exe /online /enable-feature /featurename:Microsoft-Windows-Subsystem-Linux /all /norestart
+dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
+```
+
+After the restart:
+
+```powershell
+wsl --update
+wsl --set-default-version 2
+wsl --status
+wsl --list --verbose
+```
+
+Run the official Docker Desktop Windows installer repair/update, enable the WSL 2 engine, and check `docker context ls`, `docker context use desktop-linux` (when that context exists), and `docker version`. The Server section must report Linux. Do not reset Docker Desktop storage or remove existing volumes. See the [official WSL](https://learn.microsoft.com/windows/wsl/install) and [Docker WSL 2](https://docs.docker.com/desktop/features/wsl/) instructions.

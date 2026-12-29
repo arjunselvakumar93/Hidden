@@ -8,9 +8,13 @@ on:
         type: string
 permissions:
   contents: read
-  packages: write
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    timeout-minutes: 30
     runs-on: ubuntu-24.04
     environment: release
     steps:
@@ -30,10 +34,17 @@ jobs:
         run: |
           set -euo pipefail
           registry="ghcr.io/${GITHUB_REPOSITORY,,}"
-          docker build -t "$registry/api:$VERSION" -f infrastructure/docker/Dockerfile .
-          docker build -t "$registry/inference:$VERSION" -f infrastructure/docker/Dockerfile.inference .
-          docker build -t "$registry/streaming:$VERSION" streaming
-          docker build -t "$registry/frontend:$VERSION" -f infrastructure/docker/Dockerfile.frontend .
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$VERSION" -t "$registry/api:$VERSION" -f infrastructure/docker/Dockerfile .
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$VERSION" -t "$registry/inference:$VERSION" -f infrastructure/docker/Dockerfile.inference .
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$VERSION" -t "$registry/streaming:$VERSION" streaming
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$VERSION" -t "$registry/frontend:$VERSION" -f infrastructure/docker/Dockerfile.frontend .
+          for component in api inference streaming frontend; do
+            if docker manifest inspect "$registry/$component:$VERSION" >/dev/null 2>&1; then
+              echo "Version $VERSION already exists for $component"
+              exit 1
+            fi
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.61.1 image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$registry/$component:$VERSION"
+          done
           for component in api inference streaming frontend; do
             docker push "$registry/$component:$VERSION"
             docker inspect --format='{{join .RepoDigests "\n"}}' "$registry/$component:$VERSION" >> release-digests.txt
