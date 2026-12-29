@@ -1,0 +1,60 @@
+{
+  "title": "Hidden Kafka monitoring",
+  "uid": "hidden-kafka",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Kafka topic append rate (records/s)",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "sum by (topic)(clamp_min(deriv(hidden_kafka_topic_end_offset[2m]),0))",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Consumer lag by group",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "sum by (group)(hidden_kafka_consumer_lag)",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Broker metric source reachable",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "hidden_metrics_source_up{source=\"kafka\"}",
+          "refId": "A"
+        }
+      ]
+    }
+  ]
+}

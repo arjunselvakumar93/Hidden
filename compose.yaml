@@ -1,0 +1,216 @@
+name: hidden
+x-app: &app
+  KAFKA_BOOTSTRAP: kafka:29092
+  DATABASE_URL: postgresql://hidden:hidden-local@postgres:5432/hidden
+  ORTHANC_URL: http://orthanc:8042
+  FLINK_REST_URL: http://jobmanager:8081
+  PROMETHEUS_URL: http://prometheus:9090
+  GRAFANA_URL: http://grafana:3000
+services:
+  kafka:
+    image: apache/kafka:3.9.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:29093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_RETENTION_HOURS: 168
+    ports: ["127.0.0.1:9092:9092"]
+    volumes: [kafka:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --list"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+  postgres:
+    image: postgres:16.8
+    command: ["postgres", "-c", "wal_level=logical"]
+    environment:
+      POSTGRES_USER: hidden
+      POSTGRES_PASSWORD: hidden-local
+      POSTGRES_DB: hidden
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./lakehouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hidden"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  orthanc:
+    image: orthancteam/orthanc:25.4.0
+    environment:
+      ORTHANC__REMOTE_ACCESS_ALLOWED: "true"
+      ORTHANC__AUTHENTICATION_ENABLED: "true"
+      ORTHANC__REGISTERED_USERS: '{"hidden":"hidden-local"}'
+    ports: ["127.0.0.1:8042:8042"]
+    volumes: [orthanc:/var/lib/orthanc/db]
+  jobmanager:
+    build: ./streaming
+    command: jobmanager
+    ports: ["127.0.0.1:8081:8081"]
+    environment: &flink
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: jobmanager
+        jobmanager.memory.process.size: 1024m
+        taskmanager.memory.process.size: 2048m
+        taskmanager.memory.jvm-metaspace.size: 512m
+        taskmanager.numberOfTaskSlots: 4
+        state.checkpoints.dir: file:///opt/flink/checkpoints
+    volumes: [checkpoints:/opt/flink/checkpoints]
+  taskmanager:
+    build: ./streaming
+    command: taskmanager
+    depends_on: [jobmanager]
+    environment: *flink
+    volumes: [checkpoints:/opt/flink/checkpoints]
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+    environment:
+      <<: *app
+      ICEBERG_S3_ENDPOINT: ${ICEBERG_S3_ENDPOINT:-}
+      FLUSS_SQL_GATEWAY_URL: ${FLUSS_SQL_GATEWAY_URL:-}
+      FLUSS_BOOTSTRAP: ${FLUSS_BOOTSTRAP:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    depends_on:
+      postgres: {condition: service_healthy}
+    ports: ["127.0.0.1:8000:8000"]
+    networks:
+      default:
+        aliases: [hidden-api]
+  frontend:
+    profiles: [web]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.frontend
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: [api]
+  materializer:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+    command: ["python", "-m", "services.materializer"]
+    environment: *app
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    restart: on-failure
+  inference:
+    profiles: [inference]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.inference
+    environment:
+      <<: *app
+      MODEL_CACHE: /models/xrv
+      METRICS_BIND: 0.0.0.0
+    volumes: ["./models:/models"]
+    depends_on:
+      kafka: {condition: service_healthy}
+    restart: on-failure
+  metrics-exporter:
+    profiles: [monitoring]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+    command: ["python", "-m", "services.metrics_exporter"]
+    environment:
+      <<: *app
+      METRICS_BIND: 0.0.0.0
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.3.0
+    volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro", "./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:12.0.0
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+  object-store:
+    profiles: [archive]
+    image: chrislusf/seaweedfs:4.27
+    command: ["mini", "-dir=/data", "-ip=object-store", "-ip.bind=0.0.0.0", "-s3.port=8333", "-webdav=false", "-admin.ui=false", "-master.telemetry=false", "-s3.port.iceberg=0"]
+    environment:
+      AWS_ACCESS_KEY_ID: hidden-dev
+      AWS_SECRET_ACCESS_KEY: hidden-local-test
+      S3_BUCKET: hidden-imaging,hidden-history
+    ports: ["127.0.0.1:8333:8333"]
+    volumes: [object-store:/data]
+  zookeeper:
+    profiles: [lakehouse]
+    image: zookeeper:3.8.4
+    environment:
+      ZOO_4LW_COMMANDS_WHITELIST: ruok
+    volumes: [fluss-zookeeper:/data]
+  coordinator-server:
+    profiles: [lakehouse]
+    image: apache/fluss:0.8.0-incubating
+    command: coordinatorServer
+    depends_on: [zookeeper]
+    environment:
+      FLUSS_PROPERTIES: |
+        zookeeper.address: zookeeper:2181
+        bind.listeners: FLUSS://0.0.0.0:9123
+        advertised.listeners: FLUSS://coordinator-server:9123
+        internal.listener.name: FLUSS
+        remote.data.dir: /tmp/fluss/remote-data
+        default.replication.factor: 1
+    volumes: [fluss-remote:/tmp/fluss/remote-data]
+  sql-gateway:
+    profiles: [lakehouse]
+    build: ./streaming
+    command: ["/opt/flink/bin/sql-gateway.sh", "start-foreground"]
+    depends_on: [jobmanager]
+    environment:
+      FLINK_PROPERTIES: |
+        sql-gateway.endpoint.type: rest
+        sql-gateway.endpoint.rest.address: 0.0.0.0
+        sql-gateway.endpoint.rest.bind-address: 0.0.0.0
+        sql-gateway.endpoint.rest.port: 8083
+        jobmanager.rpc.address: jobmanager
+        rest.address: jobmanager
+        execution.target: remote
+    ports: ["127.0.0.1:8083:8083"]
+  tablet-server:
+    profiles: [lakehouse]
+    image: apache/fluss:0.8.0-incubating
+    command: tabletServer
+    depends_on: [coordinator-server]
+    environment:
+      FLUSS_PROPERTIES: |
+        zookeeper.address: zookeeper:2181
+        bind.listeners: FLUSS://0.0.0.0:9123
+        advertised.listeners: FLUSS://tablet-server:9123
+        internal.listener.name: FLUSS
+        tablet-server.id: 0
+        data.dir: /tmp/fluss/tablet-data
+        remote.data.dir: /tmp/fluss/remote-data
+    volumes:
+      - fluss-tablet:/tmp/fluss/tablet-data
+      - fluss-remote:/tmp/fluss/remote-data
+volumes:
+  kafka:
+  postgres:
+  orthanc:
+  checkpoints:
+  object-store:
+
+  fluss-zookeeper:
+  fluss-remote:
+  fluss-tablet:

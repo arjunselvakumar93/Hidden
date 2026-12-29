@@ -1,0 +1,60 @@
+{
+  "title": "Hidden Kubernetes infrastructure",
+  "uid": "hidden-kubernetes",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Pod readiness (requires kube-state-metrics)",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "sum by (namespace)(kube_pod_status_ready{condition=\"true\",namespace=~\"hidden-.*\"})",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Container CPU (requires kubelet scrape)",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "sum by (namespace,pod)(rate(container_cpu_usage_seconds_total{namespace=~\"hidden-.*\",container!=\"\"}[5m]))",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Container memory (requires kubelet scrape)",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "sum by (namespace,pod)(container_memory_working_set_bytes{namespace=~\"hidden-.*\",container!=\"\"})",
+          "refId": "A"
+        }
+      ]
+    }
+  ]
+}

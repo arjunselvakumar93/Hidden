@@ -1,0 +1,15 @@
+# Additional workloads for a resourced cluster; provision model-pvc.yaml first.
+frontend:
+  enabled: true
+inference:
+  enabled: true
+  replicas: 2
+replicas: 2
+runtimeSecretName: hidden-iceberg-read
+runtime:
+  ICEBERG_S3_ENDPOINT: http://object-store.hidden-data.svc.cluster.local:8333
+  FLINK_REST_URL: http://hidden-flink-rest.hidden-streaming.svc.cluster.local:8081
+  FLUSS_SQL_GATEWAY_URL: http://sql-gateway.hidden-streaming.svc.cluster.local:8083
+  FLUSS_BOOTSTRAP: coordinator-server.hidden-streaming.svc.cluster.local:9123
+  PROMETHEUS_URL: http://prometheus.hidden-monitoring.svc.cluster.local:9090
+  GRAFANA_URL: http://grafana.hidden-monitoring.svc.cluster.local:3000

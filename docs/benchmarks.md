@@ -1,0 +1,77 @@
+# Hidden performance and benchmark report
+
+## Scope and environment
+
+The native tests ran on Windows 11 build 22631, Intel Core i5-1135G7 (4 physical cores, 8 logical processors), approximately 15.7 GiB usable RAM, Python 3.12.15, JDK 17.0.21.1, Kafka 3.9.0, Flink 1.20.1. Linux Compose tests used GitHub-hosted Ubuntu 24.04 with the pinned Docker images, CPU model and three Kafka partitions; observed container memory limit was 15.61 GiB. Separate workloads and measurement boundaries are shown independently. All clinical predictions are experimental research outputs.
+
+## Real medical-image processing
+
+| Measurement | Images | Success/failure | Throughput | p50 ms | p95 ms | p99 ms |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Native CPU model forward pass, initial run | 19 | 19 / 0 | 3.35/s | 240.56 | 403.80 | 590.03 |
+| Native CPU model forward pass, patched pydicom rerun | 19 | 19 / 0 | 4.79/s | 194.73 | 327.50 | 345.11 |
+| Recorded full worker inference lifecycle | 19 | 19 / 0 | — | 3021.56 | 3732.72 | 3824.54 |
+
+The forward-pass runs processed the same 19 approved frontal DICOM copies. They exclude decoding, preprocessing, queueing and Kafka delivery. The worker measurement includes fetching and decoding. The preserved real pipeline receipt-to-result p95 was 146,358.6 ms, including earlier queue and scheduling delays. All 19 were archived and SHA-256 verified (181,025,250 bytes). No diagnostic accuracy, calibration or clinical outcome was evaluated.
+
+## Linux Compose synthetic end-to-end scaling
+
+[Actual CI run 52525513837](https://github.com/arjunselvakumar93/Hidden/actions/runs/52525513837). Equal batches of 12 freshly generated synthetic DICOM fixtures followed ingestion, S3 archive, Kafka, Flink, CPU inference and result observation.
+
+| Worker replicas | Completed/failed | Wall seconds | Images/s | Worker p50/p95/p99 ms | Pipeline p50/p95/p99 ms |
+| ---: | --- | ---: | ---: | --- | --- |
+| 1 | 12 / 0 | 5.399 | 2.223 | 145.30 / 260.18 / 303.54 | 1279.50 / 1846.35 / 1874.07 |
+| 2 | 12 / 0 | 3.340 | 3.592 | 173.89 / 343.40 / 435.92 | 1184.00 / 1839.85 / 1915.97 |
+
+Observed speedup 1.616x; scaling efficiency 80.79%. The two workers shared three partitions. Post-batch container memory was 322.6 MiB for one inference worker and 322.6 + 319.1 MiB for two. The Flink task manager was approximately 960 MiB and job manager 521–527 MiB. These are point-in-time Docker stats, not peak memory or sustained CPU averages. After both batches, 33 historical rows and 33 unique correlations were verified; an earlier snapshot returned its original nine rows. The synthetic tests are unrelated to clinical accuracy.
+
+## Native Kafka metadata-only bursts
+
+| Events | Sent/received | Missing/duplicate | End lag | Publish/s | Consume/commit roundtrip/s | p50 ms | p95 ms | p99 ms | Broker RSS MiB |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 100/100 | 0/0 | 0 | 90.67 | 35.10 | 1306.55 | 1310.14 | 1310.86 | 366.2 |
+| 1,000 | 1000/1000 | 0/0 | 0 | 1875.52 | 375.22 | 1121.08 | 1133.93 | 1141.27 | 353.7 |
+| 10,000 | 10000/10000 | 0/0 | 0 | 16100.38 | 3696.23 | 1087.65 | 1168.97 | 1188.10 | 386.1 |
+
+The 10k run divided 3347/3291/3362 records across the three partitions. The benchmark batches publication then consumes and commits all messages; latency includes group initialization and queueing. It ran against a separate native test broker, not the full imaging pipeline. Broker interval CPU readings were 23.4%, 2.9% and 14.9%; host RAM utilization was 92.4%, 92.3% and 92.6% respectively.
+
+## Baseline measurements
+
+| Experiment | Count | Rate | p50 | p95 | p99 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Local schema decoding microbenchmark | 10,000 | 175,188.72/s | 5.2 µs | 7.1 µs | 9.7 µs |
+| Kafka synchronous publish, consume and commit | 100 | 72.39/s | 2.08 ms | 3.88 ms | 16.14 ms |
+| Kafka synchronous publish, consume and commit | 1,000 | 324.09/s | 1.49 ms | 4.09 ms | 6.32 ms |
+| API overview sequential requests | 100 | 17.35/s | 47 ms | 156 ms | 187 ms |
+
+Synchronous Kafka tests had one outstanding event at a time and zero missing/duplicates. The schema decoding measurement is in-process only and does not measure a distributed runtime.
+
+## Recovery and processing evidence
+
+| Experiment | Recovery duration | Consistency |
+| --- | ---: | --- |
+| Native CPU inference worker restart | 11.912 s | 19 complete, no missing unique results |
+| Native Flink checkpoint restoration | 16.271 s | Restored count increased; 19 complete |
+| Native API restart | 1.881 s | 19 studies and results |
+| Native SeaweedFS restart | 2.233 s | 19 historical rows, 19 correlations |
+| Linux Fluss tablet restart | 13–16 s across runs | Terminal record retained after duplicate replay |
+| Linux Iceberg read following S3 restart | 12–18 s across runs | 9 rows and 9 correlations before/after |
+| Linux PostgreSQL restart | 2–3 s across runs | 9 projected studies and results |
+| kind API pod recreation | 5–7 s across runs | 3 projected studies retained, 2 ready API replicas |
+
+The initial native Flink checkpoint completed in 98 ms with 8,679 bytes of state. Native Iceberg batch query elapsed 12.58 seconds initially and 14.19 seconds after object-store restart. Native CDC insert/update observations were 1092.77/626.73 ms; Linux CDC insert/update observations were 4104.03/632.75 ms. Native duplicate replay received 38 events for 19 unique requests and results. Twenty-one sliding-window records were observed after watermark advancement.
+
+## Reproduction
+
+Run tests in an explicitly isolated, healthy runtime. From the repository root:
+
+```powershell
+python -m benchmarks.kafka_roundtrip --bootstrap 127.0.0.1:19092 --count 100
+python -m benchmarks.kafka_roundtrip --bootstrap 127.0.0.1:19092 --count 1000
+python -m benchmarks.kafka_burst --help
+python -m benchmarks.api_latency --url http://127.0.0.1:8000/api/overview --count 100
+python -m benchmarks.model_inference data/ricord-prepared
+python -m benchmarks.pipeline_inference data/new-synthetic-batch --count 12
+```
+
+For synthetic scaling use a fresh directory per batch and a fixed consumer count, with both groups assigned before measurement. See the Verify workflow for the actual Compose orchestration. Kubernetes demonstrated real inference and API recovery; the Compose speedup is not a Kubernetes throughput benchmark. Sustained multi-node throughput, clinical calibration, Fluss write latency in isolation and production HA remain unmeasured.

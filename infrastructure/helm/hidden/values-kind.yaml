@@ -1,0 +1,6 @@
+# Allow all workloads to fit the isolated four-core CI node; limits retain burst capacity.
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+inference:
+  resources:
+    requests: {cpu: 100m, memory: 512Mi}

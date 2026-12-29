@@ -1,0 +1,17 @@
+rule_files: ['alerts.yml']
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: hidden-api
+    metrics_path: /metrics/
+    static_configs:
+      - targets: ["api:8000"]
+  - job_name: hidden-inference
+    dns_sd_configs:
+      - names: ["inference"]
+        type: A
+        port: 9101
+        refresh_interval: 5s
+  - job_name: hidden-streaming
+    static_configs:
+      - targets: ["metrics-exporter:9102"]

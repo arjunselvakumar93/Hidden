@@ -1,0 +1,168 @@
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: study.received
+  namespace: hidden-streaming
+  labels:
+    strimzi.io/cluster: hidden
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: study.validated
+  namespace: hidden-streaming
+  labels:
+    strimzi.io/cluster: hidden
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: study.rejected
+  namespace: hidden-streaming
+  labels:
+    strimzi.io/cluster: hidden
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: inference.requested
+  namespace: hidden-streaming
+  labels:
+    strimzi.io/cluster: hidden
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: inference.completed
+  namespace: hidden-streaming
+  labels:
+    strimzi.io/cluster: hidden
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: inference.failed
+  namespace: hidden-streaming
+  labels:
+    strimzi.io/cluster: hidden
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: study.status.changed
+  namespace: hidden-streaming
+  labels:
+    strimzi.io/cluster: hidden
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: pipeline.alerts
+  namespace: hidden-streaming
+  labels:
+    strimzi.io/cluster: hidden
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: pipeline.metrics
+  namespace: hidden-streaming
+  labels:
+    strimzi.io/cluster: hidden
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: pipeline.dead-letter
+  namespace: hidden-streaming
+  labels:
+    strimzi.io/cluster: hidden
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: study.policy.enriched
+  namespace: hidden-streaming
+  labels:
+    strimzi.io/cluster: hidden
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    cleanup.policy: compact
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: pipeline.metrics.sliding
+  namespace: hidden-streaming
+  labels:
+    strimzi.io/cluster: hidden
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: pipeline.fluss.audit
+  namespace: hidden-streaming
+  labels:
+    strimzi.io/cluster: hidden
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000

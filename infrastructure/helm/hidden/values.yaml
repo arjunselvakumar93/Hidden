@@ -1,0 +1,27 @@
+image: hidden-app:0.1.0
+imagePullPolicy: IfNotPresent
+replicas: 1
+secretName: hidden-config
+resources:
+  requests: {cpu: 100m, memory: 128Mi}
+  limits: {cpu: 500m, memory: 512Mi}
+inference:
+  enabled: false
+  image: hidden-inference:0.1.0
+  modelClaim: hidden-models
+  resources:
+    requests: {cpu: 500m, memory: 512Mi}
+    limits: {cpu: "2", memory: 2Gi}
+
+  replicas: 1
+  autoscaling:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 3
+    targetCPUUtilizationPercentage: 70
+frontend:
+  enabled: false
+  image: hidden-frontend:0.1.0
+
+runtime: {}
+runtimeSecretName: ""

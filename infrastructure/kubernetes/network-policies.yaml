@@ -1,0 +1,28 @@
+# Restrict ingress to the Hidden namespaces on clusters with an enforcing CNI.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: hidden-data-private, namespace: hidden-data}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: [hidden-app, hidden-streaming, hidden-data, hidden-monitoring]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: hidden-streaming-private, namespace: hidden-streaming}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: [hidden-app, hidden-streaming, hidden-data, hidden-monitoring]

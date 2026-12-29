@@ -1,0 +1,170 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "event_id": {
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "correlation_id": {
+      "format": "uuid",
+      "title": "Correlation Id",
+      "type": "string"
+    },
+    "trace_id": {
+      "format": "uuid",
+      "title": "Trace Id",
+      "type": "string"
+    },
+    "study_id": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Study Id",
+      "type": "string"
+    },
+    "instance_id": {
+      "pattern": "^[a-f0-9-]{40,64}$",
+      "title": "Instance Id",
+      "type": "string"
+    },
+    "event_type": {
+      "enum": [
+        "study.received",
+        "study.validated",
+        "study.rejected",
+        "inference.requested",
+        "inference.completed",
+        "inference.failed",
+        "study.status.changed",
+        "pipeline.alerts"
+      ],
+      "title": "Event Type",
+      "type": "string"
+    },
+    "modality": {
+      "enum": [
+        "DX",
+        "CR"
+      ],
+      "title": "Modality",
+      "type": "string"
+    },
+    "event_time": {
+      "format": "date-time",
+      "title": "Event Time",
+      "type": "string"
+    },
+    "received_at": {
+      "format": "date-time",
+      "title": "Received At",
+      "type": "string"
+    },
+    "model_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model Version"
+    },
+    "archive_key": {
+      "anyOf": [
+        {
+          "pattern": "^dicom/[a-f0-9]{64}\\.dcm$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Archive Key"
+    },
+    "retry_count": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Retry Count"
+    },
+    "score_target": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Score Target"
+    },
+    "score": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Score"
+    },
+    "duration_ms": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Duration Ms"
+    },
+    "error_code": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error Code"
+    }
+  },
+  "required": [
+    "event_id",
+    "correlation_id",
+    "trace_id",
+    "study_id",
+    "instance_id",
+    "event_type",
+    "modality",
+    "event_time",
+    "received_at"
+  ],
+  "title": "Event",
+  "type": "object"
+}

@@ -1,0 +1,120 @@
+apiVersion: v1
+kind: Service
+metadata: {name: hidden-metrics-exporter, namespace: hidden-app}
+spec:
+  selector: {app: hidden-metrics-exporter}
+  ports: [{port: 9102, targetPort: 9102}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: hidden-metrics-exporter, namespace: hidden-app}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: hidden-metrics-exporter}
+  template:
+    metadata:
+      labels: {app: hidden-metrics-exporter}
+    spec:
+      serviceAccountName: hidden-app
+      containers:
+        - name: exporter
+          image: hidden-app:0.1.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "services.metrics_exporter"]
+          envFrom:
+            - secretRef: {name: hidden-config}
+          env:
+            - {name: METRICS_BIND, value: '0.0.0.0'}
+            - {name: FLINK_REST_URL, value: 'http://hidden-flink-rest.hidden-streaming.svc.cluster.local:8081'}
+          ports: [{name: metrics, containerPort: 9102}]
+          readinessProbe: {tcpSocket: {port: metrics}}
+          livenessProbe: {tcpSocket: {port: metrics}}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 250m, memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: prometheus, namespace: hidden-monitoring}
+spec:
+  selector: {app: hidden-prometheus}
+  ports: [{port: 9090, targetPort: 9090}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: prometheus, namespace: hidden-monitoring}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: hidden-prometheus}
+  template:
+    metadata:
+      labels: {app: hidden-prometheus}
+    spec:
+      serviceAccountName: hidden-prometheus
+      securityContext: {fsGroup: 65534}
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.3.0
+          args: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=7d"]
+          ports: [{name: http, containerPort: 9090}]
+          readinessProbe: {httpGet: {path: /-/ready, port: http}}
+          livenessProbe: {httpGet: {path: /-/healthy, port: http}}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 768Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/prometheus}
+            - {name: storage, mountPath: /prometheus}
+      volumes:
+        - name: config
+          configMap: {name: hidden-prometheus}
+        - name: storage
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: grafana, namespace: hidden-monitoring}
+spec:
+  selector: {app: hidden-grafana}
+  ports: [{port: 3000, targetPort: 3000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: grafana, namespace: hidden-monitoring}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: hidden-grafana}
+  template:
+    metadata:
+      labels: {app: hidden-grafana}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: grafana
+          image: grafana/grafana:12.0.0
+          envFrom: [{secretRef: {name: hidden-grafana}}]
+          ports: [{name: http, containerPort: 3000}]
+          readinessProbe: {httpGet: {path: /api/health, port: http}}
+          livenessProbe: {httpGet: {path: /api/health, port: http}}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          volumeMounts:
+            - {name: datasource, mountPath: /etc/grafana/provisioning/datasources}
+            - {name: provider, mountPath: /etc/grafana/provisioning/dashboards}
+            - {name: dashboards, mountPath: /var/lib/grafana/dashboards}
+      volumes:
+        - name: datasource
+          configMap: {name: hidden-grafana-datasource}
+        - name: provider
+          configMap: {name: hidden-grafana-provider}
+        - name: dashboards
+          configMap: {name: hidden-grafana-dashboards}

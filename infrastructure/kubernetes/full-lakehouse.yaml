@@ -1,0 +1,237 @@
+apiVersion: v1
+kind: Service
+metadata: {name: object-store, namespace: hidden-data}
+spec:
+  selector: {app: hidden-object-store}
+  ports: [{name: s3, port: 8333, targetPort: 8333}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: object-store, namespace: hidden-data}
+spec:
+  serviceName: object-store
+  replicas: 1
+  selector:
+    matchLabels: {app: hidden-object-store}
+  template:
+    metadata:
+      labels: {app: hidden-object-store}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: seaweedfs
+          image: chrislusf/seaweedfs:4.27
+          args: ["mini", "-dir=/data", "-ip=$(POD_IP)", "-ip.bind=0.0.0.0", "-s3.port=8333", "-webdav=false", "-admin.ui=false", "-master.telemetry=false", "-s3.port.iceberg=0"]
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef: {fieldPath: status.podIP}
+          envFrom:
+            - secretRef: {name: hidden-object-store}
+          ports: [{name: s3, containerPort: 8333}]
+          startupProbe: {tcpSocket: {port: s3}, periodSeconds: 2, failureThreshold: 60}
+          readinessProbe: {tcpSocket: {port: s3}}
+          livenessProbe: {tcpSocket: {port: s3}}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          volumeMounts: [{name: data, mountPath: /data}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 10Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: zookeeper, namespace: hidden-streaming}
+spec:
+  selector: {app: hidden-zookeeper}
+  ports: [{port: 2181, targetPort: 2181}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: zookeeper, namespace: hidden-streaming}
+spec:
+  serviceName: zookeeper
+  replicas: 1
+  selector:
+    matchLabels: {app: hidden-zookeeper}
+  template:
+    metadata:
+      labels: {app: hidden-zookeeper}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: zookeeper
+          image: zookeeper:3.8.4
+          env:
+            - {name: ZOO_4LW_COMMANDS_WHITELIST, value: ruok}
+            - {name: JVMFLAGS, value: '-Xms128m -Xmx256m'}
+          ports: [{name: client, containerPort: 2181}]
+          startupProbe: {tcpSocket: {port: client}, failureThreshold: 30, periodSeconds: 3}
+          readinessProbe: {tcpSocket: {port: client}}
+          livenessProbe: {tcpSocket: {port: client}}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: logs, mountPath: /datalog}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 2Gi}}
+    - metadata: {name: logs}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 2Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: fluss-remote, namespace: hidden-streaming}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 5Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: coordinator-server, namespace: hidden-streaming}
+spec:
+  selector: {app: hidden-fluss-coordinator}
+  ports: [{name: fluss, port: 9123, targetPort: 9123}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: fluss-coordinator, namespace: hidden-streaming}
+spec:
+  serviceName: coordinator-server
+  replicas: 1
+  selector:
+    matchLabels: {app: hidden-fluss-coordinator}
+  template:
+    metadata:
+      labels: {app: hidden-fluss-coordinator}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {fsGroup: 1000}
+      containers:
+        - name: coordinator
+          image: apache/fluss:0.8.0-incubating
+          args: [coordinatorServer]
+          env:
+            - name: FLUSS_PROPERTIES
+              value: |
+                zookeeper.address: zookeeper:2181
+                bind.listeners: FLUSS://0.0.0.0:9123
+                advertised.listeners: FLUSS://coordinator-server:9123
+                internal.listener.name: FLUSS
+                remote.data.dir: /tmp/fluss/remote-data
+                default.replication.factor: 1
+          ports: [{name: fluss, containerPort: 9123}]
+          startupProbe: {tcpSocket: {port: fluss}, failureThreshold: 60, periodSeconds: 3}
+          readinessProbe: {tcpSocket: {port: fluss}}
+          livenessProbe: {tcpSocket: {port: fluss}}
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "1", memory: 1536Mi}
+          volumeMounts: [{name: remote, mountPath: /tmp/fluss/remote-data}]
+      volumes:
+        - name: remote
+          persistentVolumeClaim: {claimName: fluss-remote}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: tablet-server, namespace: hidden-streaming}
+spec:
+  selector: {app: hidden-fluss-tablet}
+  ports: [{name: fluss, port: 9123, targetPort: 9123}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: fluss-tablet, namespace: hidden-streaming}
+spec:
+  serviceName: tablet-server
+  replicas: 1
+  selector:
+    matchLabels: {app: hidden-fluss-tablet}
+  template:
+    metadata:
+      labels: {app: hidden-fluss-tablet}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {fsGroup: 1000}
+      containers:
+        - name: tablet
+          image: apache/fluss:0.8.0-incubating
+          args: [tabletServer]
+          env:
+            - name: FLUSS_PROPERTIES
+              value: |
+                zookeeper.address: zookeeper:2181
+                bind.listeners: FLUSS://0.0.0.0:9123
+                advertised.listeners: FLUSS://tablet-server:9123
+                internal.listener.name: FLUSS
+                tablet-server.id: 0
+                data.dir: /tmp/fluss/tablet-data
+                remote.data.dir: /tmp/fluss/remote-data
+          ports: [{name: fluss, containerPort: 9123}]
+          startupProbe: {tcpSocket: {port: fluss}, failureThreshold: 60, periodSeconds: 3}
+          readinessProbe: {tcpSocket: {port: fluss}}
+          livenessProbe: {tcpSocket: {port: fluss}}
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "2", memory: 2Gi}
+          volumeMounts:
+            - {name: data, mountPath: /tmp/fluss/tablet-data}
+            - {name: remote, mountPath: /tmp/fluss/remote-data}
+      volumes:
+        - name: remote
+          persistentVolumeClaim: {claimName: fluss-remote}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 5Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: sql-gateway, namespace: hidden-streaming}
+spec:
+  selector: {app: hidden-sql-gateway}
+  ports: [{port: 8083, targetPort: 8083}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sql-gateway, namespace: hidden-streaming}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: hidden-sql-gateway}
+  template:
+    metadata:
+      labels: {app: hidden-sql-gateway}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: gateway
+          image: hidden-flink:0.1.0
+          imagePullPolicy: IfNotPresent
+          args: ["/opt/flink/bin/sql-gateway.sh", "start-foreground"]
+          env:
+            - name: FLINK_PROPERTIES
+              value: |
+                sql-gateway.endpoint.type: rest
+                sql-gateway.endpoint.rest.address: 0.0.0.0
+                sql-gateway.endpoint.rest.bind-address: 0.0.0.0
+                sql-gateway.endpoint.rest.port: 8083
+                rest.address: hidden-flink-rest
+                execution.target: remote
+          ports: [{name: http, containerPort: 8083}]
+          startupProbe: {tcpSocket: {port: http}, failureThreshold: 40, periodSeconds: 3}
+          readinessProbe: {tcpSocket: {port: http}}
+          livenessProbe: {tcpSocket: {port: http}}
+          resources:
+            requests: {cpu: 50m, memory: 512Mi}
+            limits: {cpu: "1", memory: 1536Mi}

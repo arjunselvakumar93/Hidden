@@ -1,0 +1,94 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hidden-app
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hidden-api
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels: {app: hidden-api}
+  template:
+    metadata:
+      labels: {app: hidden-api}
+    spec:
+      serviceAccountName: hidden-app
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: {{ .Values.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          envFrom:
+            - secretRef: {name: {{ .Values.secretName }}}
+            {{- if .Values.runtimeSecretName }}
+            - secretRef: {name: {{ .Values.runtimeSecretName }}}
+            {{- end }}
+          {{- if .Values.runtime }}
+          env:
+            {{- range $name, $value := .Values.runtime }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+          {{- end }}
+          ports:
+            - containerPort: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+{{ toYaml .Values.resources | indent 12 }}
+          startupProbe:
+            httpGet: {path: /health, port: 8000}
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            httpGet: {path: /health, port: 8000}
+          livenessProbe:
+            tcpSocket: {port: 8000}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hidden-api
+spec:
+  selector: {app: hidden-api}
+  ports:
+    - port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hidden-materializer
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: hidden-materializer}
+  template:
+    metadata:
+      labels: {app: hidden-materializer}
+    spec:
+      serviceAccountName: hidden-app
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: projection
+          image: {{ .Values.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          command: ["python", "-m", "services.materializer"]
+          envFrom:
+            - secretRef: {name: {{ .Values.secretName }}}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+{{ toYaml .Values.resources | indent 12 }}
