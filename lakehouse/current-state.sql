@@ -44,8 +44,13 @@ CREATE TABLE lifecycle (
  'topic'='study.received;study.validated;inference.requested;inference.completed;inference.failed;study.rejected',
  'properties.bootstrap.servers'='kafka:29092',
  'properties.group.id'='hidden-fluss-lifecycle-v1', 'scan.startup.mode'='earliest-offset',
- 'format'='json', 'json.timestamp-format.standard'='ISO-8601'
+ 'format'='json', 'json.timestamp-format.standard'='ISO-8601', 'json.ignore-parse-errors'='true'
 );
+CREATE VIEW valid_lifecycle AS
+SELECT * FROM lifecycle WHERE event_id IS NOT NULL AND correlation_id IS NOT NULL
+ AND study_id IS NOT NULL AND event_time IS NOT NULL AND event_type IN (
+ 'study.received','study.validated','inference.requested','inference.completed','inference.failed','study.rejected');
+
 BEGIN STATEMENT SET;
 INSERT INTO hidden_live.hidden.study_current
 SELECT correlation_id, study_id, event_type, event_time, model_version, score, score_target,
@@ -56,13 +61,13 @@ FROM (
   SELECT *, CASE event_type
    WHEN 'inference.completed' THEN 4 WHEN 'inference.failed' THEN 4
    WHEN 'study.rejected' THEN 4 WHEN 'inference.requested' THEN 3
-   WHEN 'study.validated' THEN 2 ELSE 1 END AS stage FROM lifecycle
+   WHEN 'study.validated' THEN 2 ELSE 1 END AS stage FROM valid_lifecycle
  )
 ) WHERE rn=1;
 INSERT INTO hidden_live.hidden.study_log
 SELECT event_id, correlation_id, study_id, event_type, event_time, model_version, score, score_target,
  duration_ms, retry_count, error_code, archive_key
 FROM (
- SELECT *, ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY proc_time ASC) AS rn FROM lifecycle
+ SELECT *, ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY proc_time ASC) AS rn FROM valid_lifecycle
 ) WHERE rn=1;
 END;

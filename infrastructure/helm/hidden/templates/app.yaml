@@ -27,6 +27,13 @@ spec:
           imagePullPolicy: {{ .Values.imagePullPolicy }}
           envFrom:
             - secretRef: {name: {{ .Values.secretName }}}
+          {{- if .Values.runtime }}
+          env:
+            {{- range $name, $value := .Values.runtime }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+          {{- end }}
           ports:
             - containerPort: 8000
           securityContext:

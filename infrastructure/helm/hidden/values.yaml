@@ -19,3 +19,5 @@ inference:
 frontend:
   enabled: false
   image: hidden-frontend:0.1.0
+
+runtime: {}

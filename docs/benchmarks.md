@@ -27,3 +27,12 @@ python -m benchmarks.model_inference data/ricord-prepared
 Unmeasured: sustained maximum throughput, end-to-end percentile latency at sustained load, Fluss write latency, Kubernetes resource utilization/recovery, multi-node availability and model evaluation. Process-specific CPU utilization was not sampled during the benchmark.
 
 Native backend restart recovered in 1.881 seconds; SeaweedFS restart recovered in 2.233 seconds, with a subsequent actual Iceberg batch query again returning 19 unique historical results. Iceberg query elapsed 12.58 seconds initially and 14.19 seconds after object-store restart. Sliding window output of 21 records was observed after watermark advancement.
+
+
+## Phase 2 metadata bursts and real pipeline latency
+
+The isolated native Kafka 100, 1,000 and 10,000-event burst results are in `VALIDATION.md`. The 10k run achieved 16,100.38 acknowledged publications/s, 3,696.23 consumed/committed records/s and zero end lag, missing or duplicate events. The end-to-end burst measurement includes consumer group startup and queuing. The preserved real medical pipeline's recorded inference worker p50/p95/p99 are 3021.56/3732.72/3824.54 ms; pipeline receipt-to-result p95 is 146358.6 ms. These are historical 19-sample measurements, including scheduling and backlog.
+
+`python -m benchmarks.pipeline_inference data/new-synthetic-batch --count 12` generates and processes a fresh synthetic workload, measures wall-clock throughput, checks correlation uniqueness and reports batch-specific worker and pipeline latency percentiles. Use a fresh directory, a running isolated pipeline and a fixed replica count. The CI benchmark runs equal batches at one and two inference replicas, then computes observed speedup and efficiency.
+
+Patched-parser real model rerun: 19/19 approved frontal DICOMs processed, zero failures, 4.79 forward-pass images/s, p50 194.73 ms, p95 327.50 ms and p99 345.11 ms. This repeats the same source studies for engineering comparison.

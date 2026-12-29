@@ -64,8 +64,8 @@ GROUPS = [
 
 def collect_kafka(admin, reader):
     LAG.clear()
-    metadata = admin.list_topics(timeout=3)
     TOPIC_OFFSET.clear()
+    metadata = admin.list_topics(timeout=3)
     for topic in [*TOPICS, "pipeline.fluss.audit", "pipeline.dead-letter"]:
         if topic not in metadata.topics or metadata.topics[topic].error:
             continue
@@ -170,6 +170,17 @@ def run():
                     try:
                         collect()
                     except Exception:
+                        if name == "flink":
+                            FLINK_RUNNING.set(float("nan"))
+                            FLINK_TASKMANAGERS.set(float("nan"))
+                            FLINK_SLOTS.set(float("nan"))
+                            CHECKPOINTS.clear()
+                            CHECKPOINT_DURATION.clear()
+                            CHECKPOINT_FAILURES.clear()
+                            FLINK_RECORDS.clear()
+                        if name == "postgres":
+                            PROJECTION_EVENTS.clear()
+                            ICEBERG_TABLES.set(float("nan"))
                         SOURCE_UP.labels(name).set(0)
                         logging.warning("Metric source unavailable: %s", name)
                 time.sleep(10)

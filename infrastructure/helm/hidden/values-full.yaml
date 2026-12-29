@@ -5,3 +5,8 @@ inference:
   enabled: true
   replicas: 2
 replicas: 2
+runtime:
+  FLINK_REST_URL: http://hidden-flink-rest.hidden-streaming.svc.cluster.local:8081
+  FLUSS_BOOTSTRAP: coordinator-server.hidden-streaming.svc.cluster.local:9123
+  PROMETHEUS_URL: http://prometheus.hidden-monitoring.svc.cluster.local:9090
+  GRAFANA_URL: http://grafana.hidden-monitoring.svc.cluster.local:3000

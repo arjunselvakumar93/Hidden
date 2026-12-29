@@ -1,6 +1,7 @@
 """Bounded health checks against explicitly configured Hidden service endpoints."""
 
 import os
+import socket
 import psycopg
 from concurrent.futures import ThreadPoolExecutor
 
@@ -70,6 +71,47 @@ def flink_check():
         return {"service": "Flink", "status": "unavailable"}
 
 
+def fluss_check():
+    endpoint = os.getenv("FLUSS_BOOTSTRAP")
+    if not endpoint:
+        return {"service": "Fluss", "status": "unconfigured"}
+    try:
+        host, port = endpoint.rsplit(":", 1)
+        with socket.create_connection((host, int(port)), timeout=2):
+            return {
+                "service": "Fluss",
+                "status": "reachable",
+                "detail": "Coordinator RPC port reachable",
+            }
+    except (OSError, ValueError):
+        return {"service": "Fluss", "status": "unavailable"}
+
+
+def kubernetes_check():
+    url = os.getenv("PROMETHEUS_URL")
+    if not url:
+        return {"service": "Kubernetes", "status": "unconfigured"}
+    try:
+        response = httpx.get(
+            url.rstrip("/") + "/api/v1/query",
+            params={
+                "query": 'sum(kube_pod_status_ready{condition="true",namespace=~"hidden-.*"})'
+            },
+            timeout=2,
+        )
+        response.raise_for_status()
+        rows = response.json()["data"]["result"]
+        if not rows:
+            return {"service": "Kubernetes", "status": "unconfigured"}
+        return {
+            "service": "Kubernetes",
+            "status": "reachable",
+            "detail": f"{int(float(rows[0]['value'][1]))} ready Hidden pods",
+        }
+    except (httpx.HTTPError, KeyError, ValueError, OverflowError):
+        return {"service": "Kubernetes", "status": "unavailable"}
+
+
 def infrastructure():
     checks = [
         lambda: kafka_check(),
@@ -87,9 +129,9 @@ def infrastructure():
             if os.getenv("GRAFANA_URL")
             else None,
         ),
-        lambda: {"service": "Fluss", "status": "unconfigured"},
+        fluss_check,
         iceberg_check,
-        lambda: {"service": "Kubernetes", "status": "unconfigured"},
+        kubernetes_check,
     ]
     with ThreadPoolExecutor(max_workers=5) as executor:
         return list(executor.map(lambda check: check(), checks))

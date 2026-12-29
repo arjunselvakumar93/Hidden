@@ -57,7 +57,7 @@ jobs:
       - run: npm run build
   containers:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -249,6 +249,60 @@ jobs:
           curl -fsS http://127.0.0.1:8000/api/operations | jq -e '.samples==9 and .inference_p95_ms>=0 and .pipeline_p95_ms>=0 and (.consumer_lag|length)>0'
           curl -fsS http://127.0.0.1:3000/api/health | jq -e '.database=="ok"'
           curl -fsS -u admin:admin http://127.0.0.1:3000/api/search?type=dash-db | jq -e 'length>=7'
+      - name: Benchmark equal single and two CPU worker batches and time-travel
+        timeout-minutes: 7
+        env:
+          AWS_ACCESS_KEY_ID: hidden-dev
+          AWS_SECRET_ACCESS_KEY: hidden-local-test
+          IMAGE_ARCHIVE_ENDPOINT: http://127.0.0.1:8333
+          IMAGE_ARCHIVE_BUCKET: hidden-imaging
+        run: |
+          set -euo pipefail
+          # Capture the pre-benchmark snapshot ID and use it for an actual historical batch read later.
+          sed '/SELECT COUNT/,$d' lakehouse/iceberg-verify-compose.sql > /tmp/iceberg-snapshot.sql
+          echo 'SELECT snapshot_id FROM hidden_history.hidden.`events$snapshots` ORDER BY committed_at DESC LIMIT 1;' >> /tmp/iceberg-snapshot.sql
+          docker compose cp /tmp/iceberg-snapshot.sql jobmanager:/tmp/iceberg-snapshot.sql
+          timeout 60s docker compose exec -T jobmanager /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=jobmanager -f /tmp/iceberg-snapshot.sql | tee /tmp/iceberg-snapshot.log
+          snapshot=$(grep -E '^\|[[:space:]]*[0-9]+[[:space:]]*\|$' /tmp/iceberg-snapshot.log | tail -1 | tr -d '|[:space:]')
+          test -n "$snapshot"
+          ready_workers() {
+            for i in {1..30}; do
+              docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:29092 --describe --group hidden-inference-v1 --members --verbose > /tmp/bench-members.log
+              if test "$(awk '$1=="hidden-inference-v1" && $5+0>0 {n++} END{print n+0}' /tmp/bench-members.log)" = "$1"; then return 0; fi
+              sleep 2
+            done
+            return 1
+          }
+          docker compose --profile inference up -d --scale inference=1 inference
+          ready_workers 1
+          python -m benchmarks.pipeline_inference data/scale-one --count 12 | tee /tmp/scale-one.json
+          docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}'
+          docker compose --profile inference up -d --scale inference=2 inference
+          ready_workers 2
+          python -m benchmarks.pipeline_inference data/scale-two --count 12 | tee /tmp/scale-two.json
+          docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}'
+          jq -s '.[1].images_per_second / .[0].images_per_second | {measured_speedup: ., scaling_efficiency: (. / 2)}' /tmp/scale-one.json /tmp/scale-two.json
+          for i in {1..6}; do
+            if timeout 45s docker compose exec -T jobmanager /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=jobmanager -f /tmp/iceberg-query.sql | tee /tmp/iceberg-query.log && grep -E '\|[[:space:]]*33[[:space:]]*\|[[:space:]]*33[[:space:]]*\|' /tmp/iceberg-query.log; then break; fi
+            sleep 5
+          done
+          grep -E '\|[[:space:]]*33[[:space:]]*\|[[:space:]]*33[[:space:]]*\|' /tmp/iceberg-query.log
+          sed '/SELECT COUNT/,$d' lakehouse/iceberg-verify-compose.sql >/tmp/iceberg-time-travel.sql
+          printf "SET 'table.dynamic-table-options.enabled'='true';\nSELECT COUNT(*) FROM hidden_history.hidden.events /*+ OPTIONS('snapshot-id'='%s') */;\n" "$snapshot" >> /tmp/iceberg-time-travel.sql
+          docker compose cp /tmp/iceberg-time-travel.sql jobmanager:/tmp/iceberg-time-travel.sql
+          timeout 60s docker compose exec -T jobmanager /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=jobmanager -f /tmp/iceberg-time-travel.sql | tee /tmp/iceberg-time-travel.log
+          grep -E '^\|[[:space:]]*9[[:space:]]*\|$' /tmp/iceberg-time-travel.log
+      - name: Verify CDC and sanitized invalid event recovery
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          docker compose cp streaming/cdc-enrichment.sql jobmanager:/tmp/hidden-cdc.sql
+          timeout 90s docker compose exec -T jobmanager /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=jobmanager -f /tmp/hidden-cdc.sql | tee /tmp/hidden-cdc.log
+          grep -q 'Job ID:' /tmp/hidden-cdc.log
+          docker compose exec -T materializer python - < scripts/verify_cdc.py | tee /tmp/cdc-result.json
+          jq -e '.insert_false_observed and .update_true_observed' /tmp/cdc-result.json
+          python -m scripts.verify_dead_letter | jq -e '.sanitized_dead_letter_observed'
+          curl -fsS http://127.0.0.1:8000/api/overview | jq -e '.studies==33 and .completed==33 and .failed==0'
       - if: failure()
         run: docker compose --profile lakehouse --profile archive --profile inference --profile monitoring logs --tail=80
       - if: always()
@@ -425,6 +479,7 @@ jobs:
             curl -fsS -G http://127.0.0.1:19090/api/v1/query --data-urlencode "query=$query" | jq -e '.data.result|length>0'
           done
           curl -fsS -u hidden:hidden-local 'http://127.0.0.1:13000/api/search?type=dash-db' | jq -e 'length>=7'
+          kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; rows=httpx.get('http://127.0.0.1:8000/api/infrastructure',timeout=10).json(); print(rows); assert any(r['service']=='Kubernetes' and r['status']=='reachable' for r in rows); assert any(r['service']=='Fluss' and r['status']=='reachable' for r in rows)"
           kubectl --context kind-hidden-dev -n hidden-data get statefulsets,pvc
           kubectl --context kind-hidden-dev -n hidden-streaming get statefulsets,pvc
       - if: failure()
