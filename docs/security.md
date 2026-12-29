@@ -12,6 +12,20 @@ The counts are package findings, not counts of unique CVE identifiers. The initi
 
 The remaining high findings are unresolved production-release risks. The API and inference workers are non-root, their Kubernetes containers disallow privilege escalation and drop Linux capabilities, and storage/broker data interfaces are private. These measures reduce exposure but do not establish that the remaining advisories are harmless. The full image set must be reviewed before publishing. See [the post-remediation run and report artifact](https://github.com/arjunselvakumar93/Hidden/actions/runs/52581683375).
 
+## Full application image audit
+
+The advisory reports from [run 52584092264](https://github.com/arjunselvakumar93/Hidden/actions/runs/52584092264) cover the remaining three built images. Counts below are actual package findings from the scan before the subsequent base-package upgrades.
+
+| Image | High | Critical | Findings with a fixed version listed |
+| --- | ---: | ---: | ---: |
+| Frontend | 75 | 3 | 78 |
+| Streaming | 93 | 4 | 97 |
+| Inference | 61 | 1 | 9 |
+
+Frontend critical findings concern Brotli and OpenSSL packages. Streaming findings include 21 Ubuntu and 76 Java package advisories, including critical Netty, Avro, HTTP client and Parquet advisories. The frontend and Flink Dockerfiles now upgrade packages within their existing base distribution, retaining the non-root runtime user. Repeat scans and full runtime tests are required to quantify the result. Updating bundled Java dependencies requires a compatible connector and Flink release rather than replacing shaded JARs independently.
+
+Inference contains the same 53 Debian high findings as the API, eight high and one critical Python findings for MONAI and PyTorch. The fixed MONAI 1.6.1 release declares `torch>=2.8.0`, while the verified model runtime pins PyTorch 2.6.0; the PyTorch advisory lists 2.10.0 as fixed. Upgrade the framework, torchvision and MONAI together in a separately validated model-runtime change, rerun the real approved dataset and the synthetic pipeline, and rescan before approving publication. The release workflow blocks fixable high and critical findings in all four images.
+
 ## Data handling
 
 - The original TCIA files and separately prepared DICOM copies stay local. The ingestion gate requires provider privacy markers, a pseudonymized or removed patient ID, no private tags, and no identifying names or listed demographic/institutional identifiers. Pair those checks with a review of burned-in annotation and dataset provenance.

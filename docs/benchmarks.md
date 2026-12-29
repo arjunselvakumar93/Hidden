@@ -48,6 +48,17 @@ Synchronous Kafka tests had one outstanding event at a time and zero missing/dup
 
 ## Recovery and processing evidence
 
+### Phase 3 repeat scaling measurement
+
+The equal 12-image batches in [run 52584092264](https://github.com/arjunselvakumar93/Hidden/actions/runs/52584092264) both completed without failures. The same test also recovered the nine prior results, then verified 33 unique historical rows and the earlier nine-row snapshot (8762983178907407089).
+
+| CPU workers | Wall time | Images/s | Inference p50/p95/p99 (ms) | Pipeline p50/p95/p99 (ms) | Observed worker memory |
+| ---: | ---: | ---: | --- | --- | --- |
+| 1 | 2.051 s | 5.851 | 58.11 / 121.96 / 131.20 | 591.5 / 973.35 / 1133.07 | 316.6 MiB |
+| 2 | 2.852 s | 4.208 | 74.4 / 276.69 / 374.58 | 550.0 / 1398.8 / 1418.16 | 316.7 + 320.2 MiB |
+
+The repeat yielded 0.719x speedup and 35.96% scaling efficiency, in contrast to the earlier measured 1.616x and 80.79%. These small batches on shared runners demonstrate distributed processing and substantial run-to-run variance. Higher worker count alone does not establish a throughput improvement. Sustained repetitions on dedicated resources are needed for a reliable capacity estimate.
+
 | Experiment | Recovery duration | Consistency |
 | --- | ---: | --- |
 | Native CPU inference worker restart | 11.912 s | 19 complete, no missing unique results |

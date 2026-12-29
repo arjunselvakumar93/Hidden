@@ -6,7 +6,7 @@ Publishing versioned API, inference, streaming and frontend images requires a ma
 
 See the [draft PR](https://github.com/arjunselvakumar93/Hidden/pull/1) and [Verify runs](https://github.com/arjunselvakumar93/Hidden/actions/workflows/ci.yml). No release has been dispatched.
 
-The publishing workflow also refuses an existing version tag when the registry reports it, labels all images with the commit and version, and scans each image for fixable high/critical vulnerabilities before pushing. The Verify job reports all high/critical findings separately. The initial API scan reported 59 high and zero critical findings; the subsequent Python dependency patch and base-image pin require a repeat scan.
+The publishing workflow also refuses an existing version tag when the registry reports it, labels all images with the commit and version, and scans each image for fixable high/critical vulnerabilities before pushing. The Verify job reports all high/critical findings separately. The initial API scan reported 59 high and zero critical findings, and the post-remediation scan reported 53 high Debian findings, zero Python high findings and zero critical findings. The full image audit identified additional fixable findings that currently block publication. See [security review](security.md).
 
 For rollback, record the deployed image digests and Helm revision before upgrade. Use `helm history hidden -n hidden-app --kube-context kind-hidden-dev` and `helm rollback hidden REVISION -n hidden-app --kube-context kind-hidden-dev`, then `kubectl --context kind-hidden-dev -n hidden-app rollout status deployment/hidden-api` and confirm API counts and consumer lag. A production deployment uses its separately authorized context and verified digests.
 

@@ -34,9 +34,9 @@ Kafka transports metadata references in keyed partitions. Flink deduplicates, va
 - Nineteen approved real frontal DICOM copies were archived and SHA-256 verified; the patched CPU model rerun processed all 19 with zero failures and a 327.50 ms forward-pass p95.
 - A 10,000-event native metadata burst delivered all messages without missing records, duplicates or end lag at 3,696.23 consumed/committed records per second.
 - Equal 12-image synthetic Linux batches achieved 2.223 images/s with one worker and 3.592 images/s with two (1.616x speedup). Iceberg was queried at 33 unique historical rows and its earlier nine-row snapshot.
-- Linux Compose verified Fluss lifecycle and terminal writes, log streaming, Iceberg persistence and multiple recovery experiments. Isolated kind CI verified operators, persistent volumes, API pod recovery and scaling, six synthetic results and three archived objects. The final full kind verification is ongoing.
+- Linux Compose verified Fluss lifecycle and terminal writes, log streaming, Iceberg persistence and multiple recovery experiments. Isolated kind CI verified operators, persistent volumes, API pod recovery and scaling, six synthetic results and three archived objects, Fluss SQL/API readback and six committed Iceberg history rows. Extended kind recovery and monitoring checks are ongoing.
 
-See the [implementation status matrix](ROADMAP.md), [actual validation](docs/VALIDATION.md), [benchmark report](docs/benchmarks.md), [failure recovery](docs/failure-recovery.md), [architecture](ARCHITECTURE.md) and [draft PR](https://github.com/arjunselvakumar93/Hidden/pull/1).
+See the [Phase 3 acceptance report](docs/FINAL_REPORT.md), [implementation status matrix](ROADMAP.md), [actual validation](docs/VALIDATION.md), [benchmark report](docs/benchmarks.md), [failure recovery](docs/failure-recovery.md), [architecture](ARCHITECTURE.md) and [draft PR](https://github.com/arjunselvakumar93/Hidden/pull/1).
 
 ## Local development
 
@@ -70,7 +70,9 @@ Enable independently as resources permit:
 docker compose --profile web up -d --build frontend
 docker compose --profile archive up -d object-store
 docker compose --profile inference up -d --build inference
-docker compose --profile lakehouse up -d zookeeper coordinator-server tablet-server sql-gateway
+docker compose --profile lakehouse build sql-gateway
+docker compose --profile lakehouse up -d zookeeper coordinator-server tablet-server
+docker compose --profile lakehouse up -d --no-deps --no-recreate sql-gateway
 docker compose --profile monitoring up -d --build metrics-exporter prometheus grafana
 ```
 

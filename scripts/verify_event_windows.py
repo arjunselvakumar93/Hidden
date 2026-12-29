@@ -45,8 +45,10 @@ def verify():
         event = {
             "event_id": str(uuid4()),
             "event_type": event_type,
-            "event_time": (base + timedelta(seconds=seconds)).isoformat(),
-            "received_at": base.isoformat(),
+            "event_time": (base + timedelta(seconds=seconds)).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            ),
+            "received_at": base.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "duration_ms": None,
         }
         publish(producer, SOURCE, marker, json.dumps(event))

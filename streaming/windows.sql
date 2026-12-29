@@ -12,6 +12,7 @@ CREATE TABLE events (
  'properties.group.id'='hidden-windows-v1', 'scan.startup.mode'='earliest-offset',
  'format'='json', 'json.timestamp-format.standard'='ISO-8601', 'json.ignore-parse-errors'='true'
 );
+CREATE VIEW valid_events AS SELECT * FROM events WHERE event_time IS NOT NULL;
 CREATE TABLE metrics (
  window_start TIMESTAMP(3), window_end TIMESTAMP(3),
  event_type STRING, events BIGINT, mean_inference_ms DOUBLE
@@ -22,5 +23,5 @@ CREATE TABLE metrics (
 );
 INSERT INTO metrics
 SELECT window_start, window_end, event_type, COUNT(*), AVG(duration_ms)
-FROM TABLE(TUMBLE(TABLE events, DESCRIPTOR(event_time), INTERVAL '1' MINUTE))
+FROM TABLE(TUMBLE(TABLE valid_events, DESCRIPTOR(event_time), INTERVAL '1' MINUTE))
 GROUP BY window_start, window_end, event_type;
