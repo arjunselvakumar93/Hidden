@@ -100,6 +100,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: docker compose config --quiet
       - run: docker compose build api
+      - run: docker compose --profile lakehouse build sql-gateway
       - run: helm lint infrastructure/helm/hidden
       - name: Scan API container for high and critical vulnerabilities
         continue-on-error: true
@@ -252,7 +253,7 @@ jobs:
           echo "Fluss tablet restart to successful read seconds: $(($(date +%s)-started))"
           reader=$(grep -oE '[a-f0-9]{32}' /tmp/fluss-reader.log | tail -1)
           curl -fsS -X PATCH "http://127.0.0.1:8081/jobs/$reader?mode=cancel"
-          docker compose --profile lakehouse up -d sql-gateway
+          docker compose --profile lakehouse up -d --no-deps --no-recreate sql-gateway
           for i in {1..30}; do
             if curl -fsS http://127.0.0.1:8083/v1/info; then break; fi
             sleep 2
@@ -263,6 +264,8 @@ jobs:
             sleep 3
           done
           curl -fsS --max-time 40 "http://127.0.0.1:8000/api/live-state/$correlation" | jq -e '.status=="reachable" and .state.event_type=="inference.completed"'
+          original_job=$(grep -oE '[a-f0-9]{32}' /tmp/flink-submit.log | tail -1)
+          curl -fsS "http://127.0.0.1:8081/jobs/$original_job" | jq -e '.state=="RUNNING"'
       - name: Verify Iceberg history and object storage recovery
         timeout-minutes: 6
         run: |
@@ -385,7 +388,12 @@ jobs:
           done
           python -m scripts.verify_event_windows | jq -e '.late_event_excluded and .tumbling_count==3 and .sliding_counts==[3,3]'
       - if: failure()
-        run: docker compose --profile lakehouse --profile archive --profile inference --profile monitoring logs --tail=80
+        run: |
+          curl -fsS http://127.0.0.1:8000/api/overview || true
+          curl -fsS http://127.0.0.1:8000/api/streaming || true
+          curl -fsS http://127.0.0.1:8081/jobs/overview || true
+          docker compose --profile lakehouse --profile archive --profile inference --profile monitoring ps || true
+          docker compose --profile lakehouse --profile archive --profile inference --profile monitoring logs --tail=100
       - if: always()
         run: docker compose --profile lakehouse --profile archive --profile inference --profile monitoring down
   kubernetes-smoke:
@@ -500,6 +508,7 @@ jobs:
           kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-frontend -- wget -qO- http://127.0.0.1:8080/api/overview | jq -e '.studies==3'
           kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; result=httpx.get('http://127.0.0.1:8000/api/overview').json(); print(result); assert result['studies']==3"
       - name: Deploy full lakehouse and CPU inference on kind
+        id: full_deployment
         timeout-minutes: 10
         run: |
           set -euo pipefail
@@ -673,17 +682,20 @@ jobs:
           kubectl --context kind-hidden-dev -n hidden-data get statefulsets,pvc
           kubectl --context kind-hidden-dev -n hidden-streaming get statefulsets,pvc
       - uses: actions/setup-node@v4
+        if: ${{ !cancelled() && steps.full_deployment.conclusion == 'success' }}
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Capture actual synthetic dashboard and verify responsive UI
+        id: dashboard_capture
+        if: ${{ !cancelled() && steps.full_deployment.conclusion == 'success' }}
         timeout-minutes: 5
         run: |
           set -euo pipefail
           kubectl --context kind-hidden-dev -n hidden-app port-forward service/hidden-frontend 18080:8080 >/tmp/frontend-forward.log 2>&1 &
           for i in {1..15}; do
-            if curl -fsS http://127.0.0.1:18080/api/overview | jq -e '.completed==9'; then break; fi
+            if curl -fsS http://127.0.0.1:18080/api/overview | jq -e '.completed>=6'; then break; fi
             sleep 2
           done
           cd frontend
@@ -691,7 +703,7 @@ jobs:
           npx playwright install chromium --with-deps
           HIDDEN_DASHBOARD_URL=http://127.0.0.1:18080 HIDDEN_API_URL=http://127.0.0.1:18080 npm run test:e2e
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: ${{ !cancelled() && steps.dashboard_capture.conclusion == 'success' }}
         with:
           name: synthetic-kind-dashboard-screenshots
           path: artifacts/dashboard/*.png

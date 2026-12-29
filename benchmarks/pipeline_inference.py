@@ -38,7 +38,9 @@ def measure(directory: Path, count: int, endpoint: str, rate: float, timeout: in
                 break
             time.sleep(0.25)
         else:
-            raise TimeoutError("synthetic inference benchmark did not complete")
+            raise TimeoutError(
+                f"synthetic inference benchmark did not complete: initial counts {original}, observed counts {current}"
+            )
         elapsed = time.perf_counter() - started
         results = client.get("/api/inference", params={"limit": 500})
         results.raise_for_status()

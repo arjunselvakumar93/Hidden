@@ -67,3 +67,5 @@ kubectl --context kind-hidden-dev -n hidden-monitoring port-forward svc/grafana 
 ```
 
 Use the explicit CI workflow steps for the exact SQL endpoint replacements and test assertions. Full-stack CI encountered Insufficient cpu on the hosted kind node. Use `values-kind.yaml` alongside the local/full values for the isolated four-core profile. The Flink session reduces CPU reservations with separate CPU limit factors. The next verification run tests the revised deployment. Do not mix the isolated development credentials with production settings.
+
+The Flink session explicitly carries the Java 17 `env.java.opts.all` defaults from the pinned Flink 1.20.1 distribution, because the operator-generated configuration previously omitted them and Iceberg's Kryo serializer failed at checkpoint time. The CI checks actual completed checkpoints and Iceberg row counts after this correction.

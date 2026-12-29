@@ -21,7 +21,9 @@ $env:FLUSS_SQL_GATEWAY_URL = 'http://sql-gateway:8083'
 $env:FLUSS_BOOTSTRAP = 'coordinator-server:9123'
 docker compose up -d --build --wait kafka postgres orthanc jobmanager taskmanager api materializer
 docker compose --profile archive up -d object-store
-docker compose --profile lakehouse up -d zookeeper coordinator-server tablet-server sql-gateway
+docker compose --profile lakehouse build sql-gateway
+docker compose --profile lakehouse up -d zookeeper coordinator-server tablet-server
+docker compose --profile lakehouse up -d --no-deps --no-recreate sql-gateway
 .venv/Scripts/python -m scripts.create_topics
 ./scripts/start-streaming.ps1
 ```
