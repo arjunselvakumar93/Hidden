@@ -420,6 +420,23 @@ jobs:
           kubectl --context kind-hidden-dev -n hidden-streaming wait kafka/hidden --for=condition=Ready --timeout=300s
           kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/topics.yaml
           kubectl --context kind-hidden-dev -n hidden-streaming wait kafkatopic/study.received --for=condition=Ready --timeout=180s
+      - name: Advisory security scan of the built frontend, streaming and inference images
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          mkdir -p .tools/trivy-cache .tools/image-scan
+          for image in hidden-frontend hidden-flink hidden-inference; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.tools/trivy-cache:/root/.cache/trivy" -v "$PWD/.tools/image-scan:/report" aquasec/trivy:0.61.1 image --scanners vuln --severity HIGH,CRITICAL --format json --output "/report/$image.json" "$image:0.1.0"
+            jq -r '.Results[] | .Target as $target | .Vulnerabilities[]? | [$target,.PkgName,.VulnerabilityID,.InstalledVersion,.FixedVersion,.Severity] | @tsv' ".tools/image-scan/$image.json"
+            jq '[.Results[].Vulnerabilities[]?] | group_by(.Severity) | map({severity:.[0].Severity,count:length})' ".tools/image-scan/$image.json"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: other-container-vulnerability-reports
+          path: .tools/image-scan/*.json
+          retention-days: 7
       - name: Fetch pinned Flink operator release chart
         uses: actions/checkout@v4
         with:

@@ -84,7 +84,7 @@ The Verify workflow runs actual tests on pull requests, main pushes, manually di
 
 ## Research data and security
 
-The local TCIA MIDRC-RICORD-1C subset is licensed for non-commercial research. The preparation and audit scripts preserve original files, reject identifying metadata and require explicit privacy markers. The archive is private and content-addressed. Source data, local model caches, native runtime and screenshots containing real study projections are excluded from Git. Public CI uses generated synthetic DICOMs. Container scan results and remaining findings are documented in [validation](docs/VALIDATION.md); production release and clinical deployment require further review.
+The local TCIA MIDRC-RICORD-1C subset is licensed for non-commercial research. The preparation and audit scripts preserve original files, reject identifying metadata and require explicit privacy markers. The archive is private and content-addressed. Source data, local model caches, native runtime and screenshots containing real study projections are excluded from Git. Public CI uses generated synthetic DICOMs. Container scan results and remaining findings are documented in [security and privacy](docs/security.md) and [validation](docs/VALIDATION.md); production release and clinical deployment require further review.
 
 ## Learn Hidden
 
