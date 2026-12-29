@@ -1,3 +1,4 @@
+import json
 from uuid import UUID
 
 import httpx
@@ -19,9 +20,11 @@ def test_read_only_fluss_gateway_v2(monkeypatch):
             return httpx.Response(200, json={"sessionHandle": "test-session"})
         if request.url.path == session + "/configure-session":
             assert b"CREATE CATALOG" in request.content
+            assert json.loads(request.content)["executionTimeout"] == 0
             return httpx.Response(200, json={})
         if request.url.path == session + "/statements":
             assert b"SELECT study_id" in request.content
+            assert json.loads(request.content)["executionTimeout"] == 0
             return httpx.Response(200, json={"operationHandle": "test-operation"})
         if request.url.path == operation:
             assert request.url.params["rowFormat"] == "JSON"

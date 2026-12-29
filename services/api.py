@@ -6,7 +6,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 import psycopg
 from psycopg.rows import dict_row
 from fastapi import FastAPI, Query
-from prometheus_client import Counter, Histogram, make_asgi_app
+from prometheus_client import Counter, Gauge, Histogram, make_asgi_app
 from services.config import DATABASE
 from services.telemetry import infrastructure
 from services.history import inspect
@@ -15,6 +15,19 @@ from services.live_state import current_state
 app = FastAPI(title="Hidden", version="0.1.0")
 requests = Counter("hidden_api_requests_total", "Requests", ["status"])
 latency = Histogram("hidden_api_request_seconds", "Request latency")
+iceberg_snapshots = Gauge(
+    "hidden_iceberg_snapshot_count",
+    "Retained Iceberg snapshots from S3 metadata",
+    ["table"],
+)
+iceberg_records = Gauge(
+    "hidden_iceberg_record_count",
+    "Current Iceberg historical records from S3 metadata",
+    ["table"],
+)
+iceberg_metadata_available = Gauge(
+    "hidden_iceberg_metadata_available", "Iceberg metadata read availability"
+)
 app.mount("/metrics", make_asgi_app())
 
 
@@ -123,6 +136,7 @@ def operations():
 def history_storage():
     endpoint = os.getenv("ICEBERG_S3_ENDPOINT")
     if not endpoint:
+        iceberg_metadata_available.set(float("nan"))
         return {"status": "unconfigured", "tables": []}
     try:
         tables = []
@@ -143,8 +157,15 @@ def history_storage():
                     "data_files": int(snapshot.get("data_files") or 0),
                 }
             )
+        for table in tables:
+            iceberg_snapshots.labels(table["table"]).set(table["snapshot_count"])
+            iceberg_records.labels(table["table"]).set(table["records"])
+        iceberg_metadata_available.set(1)
         return {"status": "reachable", "tables": tables}
     except (psycopg.Error, BotoCoreError, ClientError, KeyError, ValueError):
+        iceberg_snapshots.clear()
+        iceberg_records.clear()
+        iceberg_metadata_available.set(0)
         return {"status": "unavailable", "tables": []}
 
 

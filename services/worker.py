@@ -18,6 +18,8 @@ from services.kafka_io import decode, publish
 from ml.xrv import MODEL_VERSION, TARGET, infer_dataset, load_model
 
 COMPLETED = Counter("hidden_inference_results_total", "Inference results", ["status"])
+for status in ("inference.completed", "inference.failed"):
+    COMPLETED.labels(status)
 DURATION = Histogram(
     "hidden_inference_duration_seconds", "End-to-end worker inference duration"
 )

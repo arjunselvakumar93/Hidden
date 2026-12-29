@@ -19,7 +19,9 @@ def current_state(correlation: UUID):
     if not re.fullmatch(r"[A-Za-z0-9.-]+:[0-9]+", coordinator):
         return {"status": "unavailable", "state": None}
     address = urlparse(rest)
-    with httpx.Client(base_url=url.rstrip("/"), timeout=5) as client:
+    with httpx.Client(
+        base_url=url.rstrip("/"), timeout=httpx.Timeout(12, connect=3)
+    ) as client:
         session_path = None
         try:
             response = client.post(
@@ -41,7 +43,7 @@ def current_state(correlation: UUID):
                 session_path + "/configure-session",
                 json={
                     "statement": f"CREATE CATALOG hidden_live WITH ('type'='fluss','bootstrap.servers'='{coordinator}')",
-                    "executionTimeout": 15000,
+                    "executionTimeout": 0,
                 },
             )
             response.raise_for_status()
@@ -49,7 +51,7 @@ def current_state(correlation: UUID):
                 session_path + "/statements",
                 json={
                     "statement": f"SELECT study_id, event_type, CAST(event_time AS STRING) AS event_time, model_version, score, score_target, duration_ms, retry_count, error_code FROM hidden_live.hidden.study_current WHERE correlation_id='{correlation}'",
-                    "executionTimeout": 15000,
+                    "executionTimeout": 0,
                 },
             )
             response.raise_for_status()

@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 test("six dashboard views display real pipeline data", async ({ page, request }) => {
-  const overview = await request.get("http://127.0.0.1:8000/api/overview");
+  const api = process.env.HIDDEN_API_URL ?? "http://127.0.0.1:8000";
+  const overview = await request.get(`${api}/api/overview`);
   expect(overview.ok()).toBeTruthy();
   const data = await overview.json();
   expect(data.studies).toBeGreaterThan(0);
@@ -10,7 +11,7 @@ test("six dashboard views display real pipeline data", async ({ page, request })
   await expect(page.getByRole("status")).toContainText("API connected");
   await expect(page.getByText("Studies received")).toBeVisible();
   await expect(page.getByText(String(data.studies), {exact:true}).first()).toBeVisible();
-  const storageResponse = await request.get("http://127.0.0.1:8000/api/history/storage");
+  const storageResponse = await request.get(`${api}/api/history/storage`);
   const storage = storageResponse.ok() ? await storageResponse.json() : null;
   const views = [
     ["Overview", "Recent studies"],
@@ -34,4 +35,12 @@ test("six dashboard views display real pipeline data", async ({ page, request })
     }
     await page.screenshot({path: "../artifacts/dashboard/"+view.toLowerCase().replaceAll(" ", "-")+".png", fullPage:true});
   }
+  await page.getByRole("button", {name:"Light mode"}).click();
+  await expect(page.locator(".shell")).toHaveClass(/light/);
+  await page.setViewportSize({width:390,height:844});
+  await page.getByRole("button", {name:"Overview",exact:true}).click();
+  await expect(page.getByRole("heading", {name:"Overview",exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  await page.getByRole("button", {name:"Dark mode"}).click();
+  await expect(page.locator(".shell")).toHaveClass(/dark/);
 });

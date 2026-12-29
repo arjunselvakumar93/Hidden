@@ -1,0 +1,46 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 30s
+tests:
+  - interval: 30s
+    input_series:
+      - series: 'hidden_flink_taskmanagers{instance="flink"}'
+        values: '0x6'
+      - series: 'hidden_kafka_consumer_lag{group="hidden-inference-v1",partition="0"}'
+        values: '120x6'
+      - series: 'hidden_metrics_source_up{source="kafka"}'
+        values: '0x6'
+    alert_rule_test:
+      - eval_time: 2m30s
+        alertname: HiddenFlinkNoTaskManagers
+        exp_alerts:
+          - exp_labels: {instance: flink, severity: warning}
+            exp_annotations: {summary: No Flink task managers registered}
+      - eval_time: 2m30s
+        alertname: HiddenKafkaConsumerLag
+        exp_alerts:
+          - exp_labels: {group: hidden-inference-v1, severity: warning}
+            exp_annotations: {summary: Hidden Kafka consumer group lag exceeds 100}
+      - eval_time: 2m30s
+        alertname: HiddenMetricsSourceUnavailable
+        exp_alerts:
+          - exp_labels: {source: kafka, severity: warning}
+            exp_annotations: {summary: A Hidden metrics source is unreachable}
+  - interval: 30s
+    input_series:
+      - series: 'hidden_flink_taskmanagers{instance="flink"}'
+        values: '1x6'
+      - series: 'hidden_kafka_consumer_lag{group="hidden-inference-v1",partition="0"}'
+        values: '0x6'
+      - series: 'hidden_metrics_source_up{source="kafka"}'
+        values: '1x6'
+    alert_rule_test:
+      - eval_time: 2m30s
+        alertname: HiddenFlinkNoTaskManagers
+        exp_alerts: []
+      - eval_time: 2m30s
+        alertname: HiddenKafkaConsumerLag
+        exp_alerts: []
+      - eval_time: 2m30s
+        alertname: HiddenMetricsSourceUnavailable
+        exp_alerts: []
