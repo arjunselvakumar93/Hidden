@@ -509,7 +509,7 @@ jobs:
           kubectl --context kind-hidden-dev -n hidden-app exec -i deployment/hidden-materializer -- env AWS_ACCESS_KEY_ID=hidden-dev AWS_SECRET_ACCESS_KEY=hidden-local-test KAFKA_BOOTSTRAP=hidden-kafka-bootstrap.hidden-streaming.svc.cluster.local:9092 IMAGE_ARCHIVE_ENDPOINT=http://object-store.hidden-data.svc.cluster.local:8333 IMAGE_ARCHIVE_BUCKET=hidden-imaging VERIFY_ARCHIVE_ALLOW_UNARCHIVED=1 python - < scripts/verify_archive.py | tee /tmp/kind-archive.json
           jq -e '.verified_objects==3' /tmp/kind-archive.json
       - name: Verify Fluss and Iceberg queries in kind
-        timeout-minutes: 7
+        timeout-minutes: 9
         run: |
           set -euo pipefail
           submit_sql() {
@@ -522,6 +522,26 @@ jobs:
           grep -q 'Job ID:' /tmp/fluss-state.log
           submit_sql iceberg-write lakehouse/iceberg-compose.sql
           grep -q 'Job ID:' /tmp/iceberg-write.log
+          iceberg_job=$(grep -oE '[a-f0-9]{32}' /tmp/iceberg-write.log | tail -1)
+          test -n "$iceberg_job"
+          kubectl --context kind-hidden-dev -n hidden-streaming exec deployment/hidden-flink -- test -w /opt/flink/checkpoints
+          for pod in $(kubectl --context kind-hidden-dev -n hidden-streaming get pods -o name | grep '^pod/hidden-flink-taskmanager-'); do
+            kubectl --context kind-hidden-dev -n hidden-streaming exec "$pod" -- test -w /opt/flink/checkpoints
+          done
+          kubectl --context kind-hidden-dev -n hidden-streaming port-forward service/hidden-flink-rest 18081:8081 >/tmp/flink-forward.log 2>&1 &
+          for i in {1..10}; do
+            if curl -fsS http://127.0.0.1:18081/overview >/dev/null; then break; fi
+            sleep 2
+          done
+          for i in {1..30}; do
+            curl -fsS "http://127.0.0.1:18081/jobs/$iceberg_job" | jq '{state,vertices:[.vertices[]|{name,status,metrics}]}'
+            curl -fsS "http://127.0.0.1:18081/jobs/$iceberg_job/checkpoints" | jq '{counts,latest}'
+            if curl -fsS "http://127.0.0.1:18081/jobs/$iceberg_job/checkpoints" | jq -e '.counts.completed>=1' >/dev/null; then break; fi
+            if curl -fsS "http://127.0.0.1:18081/jobs/$iceberg_job" | jq -e '.state=="FAILED"' >/dev/null; then break; fi
+            sleep 4
+          done
+          curl -fsS "http://127.0.0.1:18081/jobs/$iceberg_job/exceptions" | jq '{root_exception: .["root-exception"],stack: .["all-exceptions"]}'
+          curl -fsS "http://127.0.0.1:18081/jobs/$iceberg_job/checkpoints" | jq -e '.counts.completed>=1'
           correlation=$(kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; print(httpx.get('http://127.0.0.1:8000/api/studies?limit=1').json()[0]['payload']['correlation_id'])")
           cat >/tmp/kind-fluss-query.sql <<SQL
           SET 'execution.runtime-mode' = 'batch';
@@ -626,6 +646,12 @@ jobs:
             curl -fsS -G http://127.0.0.1:19090/api/v1/query --data-urlencode "query=$query" | jq -e '.data.result|length>0'
           done
           curl -fsS -u hidden:hidden-local 'http://127.0.0.1:13000/api/search?type=dash-db' | jq -e 'length>=8'
+          for i in {1..5}; do
+            if GRAFANA_USER=hidden GRAFANA_PASSWORD=hidden-local python3 -m scripts.inspect_monitoring --require-present > /tmp/kind-monitoring.json; then break; fi
+            sleep 15
+          done
+          GRAFANA_USER=hidden GRAFANA_PASSWORD=hidden-local python3 -m scripts.inspect_monitoring --require-present > /tmp/kind-monitoring.json
+          jq '[.[] | {dashboard,numeric_panels,panels:(.panels|length)}]' /tmp/kind-monitoring.json
           kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; rows=httpx.get('http://127.0.0.1:8000/api/infrastructure',timeout=10).json(); print(rows); assert any(r['service']=='Kubernetes' and r['status']=='reachable' for r in rows); assert any(r['service']=='Fluss' and r['status']=='reachable' for r in rows)"
           kubectl --context kind-hidden-dev -n hidden-data get statefulsets,pvc
           kubectl --context kind-hidden-dev -n hidden-streaming get statefulsets,pvc
@@ -661,6 +687,8 @@ jobs:
           for workload in statefulset/fluss-coordinator statefulset/fluss-tablet statefulset/zookeeper; do kubectl --context kind-hidden-dev -n hidden-streaming logs "$workload" --tail=80 || true; done
           kubectl --context kind-hidden-dev -n hidden-data logs statefulset/object-store --tail=80 || true
           kubectl --context kind-hidden-dev -n hidden-streaming logs deployment/sql-gateway --tail=100 || true
+          kubectl --context kind-hidden-dev -n hidden-streaming logs deployment/hidden-flink --tail=160 || true
+          for pod in $(kubectl --context kind-hidden-dev -n hidden-streaming get pods -o name | grep '^pod/hidden-flink-taskmanager-'); do kubectl --context kind-hidden-dev -n hidden-streaming logs "$pod" --tail=160 || true; done
           kubectl --context kind-hidden-dev -n hidden-app logs deployment/hidden-api --tail=80 || true
           kubectl --context kind-hidden-dev -n hidden-app logs deployment/hidden-inference --tail=80 || true
       - if: always()

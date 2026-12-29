@@ -10,7 +10,7 @@ The native tests ran on Windows 11 build 22631, Intel Core i5-1135G7 (4 physical
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
 | Native CPU model forward pass, initial run | 19 | 19 / 0 | 3.35/s | 240.56 | 403.80 | 590.03 |
 | Native CPU model forward pass, patched pydicom rerun | 19 | 19 / 0 | 4.79/s | 194.73 | 327.50 | 345.11 |
-| Recorded full worker inference lifecycle | 19 | 19 / 0 | — | 3021.56 | 3732.72 | 3824.54 |
+| Recorded full worker inference lifecycle | 19 | 19 / 0 | â€” | 3021.56 | 3732.72 | 3824.54 |
 
 The forward-pass runs processed the same 19 approved frontal DICOM copies. They exclude decoding, preprocessing, queueing and Kafka delivery. The worker measurement includes fetching and decoding. The preserved real pipeline receipt-to-result p95 was 146,358.6 ms, including earlier queue and scheduling delays. All 19 were archived and SHA-256 verified (181,025,250 bytes). No diagnostic accuracy, calibration or clinical outcome was evaluated.
 
@@ -23,7 +23,7 @@ The forward-pass runs processed the same 19 approved frontal DICOM copies. They 
 | 1 | 12 / 0 | 5.399 | 2.223 | 145.30 / 260.18 / 303.54 | 1279.50 / 1846.35 / 1874.07 |
 | 2 | 12 / 0 | 3.340 | 3.592 | 173.89 / 343.40 / 435.92 | 1184.00 / 1839.85 / 1915.97 |
 
-Observed speedup 1.616x; scaling efficiency 80.79%. The two workers shared three partitions. Post-batch container memory was 322.6 MiB for one inference worker and 322.6 + 319.1 MiB for two. The Flink task manager was approximately 960 MiB and job manager 521–527 MiB. These are point-in-time Docker stats, not peak memory or sustained CPU averages. After both batches, 33 historical rows and 33 unique correlations were verified; an earlier snapshot returned its original nine rows. The synthetic tests are unrelated to clinical accuracy.
+Observed speedup 1.616x; scaling efficiency 80.79%. The two workers shared three partitions. Post-batch container memory was 322.6 MiB for one inference worker and 322.6 + 319.1 MiB for two. The Flink task manager was approximately 960 MiB and job manager 521â€“527 MiB. These are point-in-time Docker stats, not peak memory or sustained CPU averages. After both batches, 33 historical rows and 33 unique correlations were verified; an earlier snapshot returned its original nine rows. The synthetic tests are unrelated to clinical accuracy.
 
 ## Native Kafka metadata-only bursts
 
@@ -39,7 +39,7 @@ The 10k run divided 3347/3291/3362 records across the three partitions. The benc
 
 | Experiment | Count | Rate | p50 | p95 | p99 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Local schema decoding microbenchmark | 10,000 | 175,188.72/s | 5.2 µs | 7.1 µs | 9.7 µs |
+| Local schema decoding microbenchmark | 10,000 | 175,188.72/s | 5.2 Âµs | 7.1 Âµs | 9.7 Âµs |
 | Kafka synchronous publish, consume and commit | 100 | 72.39/s | 2.08 ms | 3.88 ms | 16.14 ms |
 | Kafka synchronous publish, consume and commit | 1,000 | 324.09/s | 1.49 ms | 4.09 ms | 6.32 ms |
 | API overview sequential requests | 100 | 17.35/s | 47 ms | 156 ms | 187 ms |
@@ -54,10 +54,10 @@ Synchronous Kafka tests had one outstanding event at a time and zero missing/dup
 | Native Flink checkpoint restoration | 16.271 s | Restored count increased; 19 complete |
 | Native API restart | 1.881 s | 19 studies and results |
 | Native SeaweedFS restart | 2.233 s | 19 historical rows, 19 correlations |
-| Linux Fluss tablet restart | 13–16 s across runs | Terminal record retained after duplicate replay |
-| Linux Iceberg read following S3 restart | 12–18 s across runs | 9 rows and 9 correlations before/after |
-| Linux PostgreSQL restart | 2–3 s across runs | 9 projected studies and results |
-| kind API pod recreation | 5–7 s across runs | 3 projected studies retained, 2 ready API replicas |
+| Linux Fluss tablet restart | 13â€“16 s across runs | Terminal record retained after duplicate replay |
+| Linux Iceberg read following S3 restart | 12â€“18 s across runs | 9 rows and 9 correlations before/after |
+| Linux PostgreSQL restart | 2â€“3 s across runs | 9 projected studies and results |
+| kind API pod recreation | 5â€“7 s across runs | 3 projected studies retained, 2 ready API replicas |
 
 The initial native Flink checkpoint completed in 98 ms with 8,679 bytes of state. Native Iceberg batch query elapsed 12.58 seconds initially and 14.19 seconds after object-store restart. Native CDC insert/update observations were 1092.77/626.73 ms; Linux CDC insert/update observations were 4104.03/632.75 ms. Native duplicate replay received 38 events for 19 unique requests and results. Twenty-one sliding-window records were observed after watermark advancement.
 

@@ -1,5 +1,9 @@
 -- Isolated Compose development profile; credentials are local test values only.
+SET 'execution.runtime-mode' = 'streaming';
 SET 'execution.checkpointing.interval' = '15s';
+SET 'execution.checkpointing.timeout' = '90s';
+SET 'execution.checkpointing.mode' = 'EXACTLY_ONCE';
+SET 'state.checkpoints.dir' = 'file:///opt/flink/checkpoints';
 SET 'table.exec.state.ttl' = '7d';
 SET 'parallelism.default' = '1';
 CREATE CATALOG hidden_history WITH (

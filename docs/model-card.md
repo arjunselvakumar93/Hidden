@@ -8,4 +8,4 @@ Preprocessing checks frontal AP/PA, grayscale, unsigned pixels and valid stored 
 
 Run local inference with python -m benchmarks.model_inference data/ricord-prepared after installing the optional ML dependencies and reviewing the source dataset.
 
-Runtime evidence: 19 real frontal images processed successfully. CPU forward pass p50 240.56 ms, p95 403.80 ms, p99 590.03 ms. Score range 0.001373–0.644603. Weight SHA-256 is pinned from the downloaded official release asset. See docs/benchmarks.md. No performance claim beyond the measured research run.
+Runtime evidence: 19 real frontal images processed successfully. CPU forward pass p50 240.56 ms, p95 403.80 ms, p99 590.03 ms. Score range 0.001373â€“0.644603. Weight SHA-256 is pinned from the downloaded official release asset. See docs/benchmarks.md. No performance claim beyond the measured research run.

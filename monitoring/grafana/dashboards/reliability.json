@@ -2,7 +2,7 @@
   "title": "Hidden end-to-end reliability",
   "uid": "hidden-reliability",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "15s",
   "panels": [
     {
@@ -17,7 +17,7 @@
       },
       "targets": [
         {
-          "expr": "up == 0",
+          "expr": "sum(up == bool 0)",
           "refId": "A"
         }
       ]
@@ -34,7 +34,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(hidden_api_requests_total{status=~\"5..\"}[5m]))",
+          "expr": "sum(rate(hidden_api_requests_total{status=~\"5..\"}[5m])) or (sum(rate(hidden_api_requests_total[5m])) * 0)",
           "refId": "A"
         }
       ]
