@@ -1,0 +1,7 @@
+# Additional workloads for a resourced cluster; provision model-pvc.yaml first.
+frontend:
+  enabled: true
+inference:
+  enabled: true
+  replicas: 2
+replicas: 2

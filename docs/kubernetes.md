@@ -45,3 +45,25 @@ The native Windows pipeline was validated separately; the Docker daemon and Kube
 - Full stack: use a resourced cluster and shared durable checkpoint/object storage. The Flink session manifest plus `flink-state-pvc.yaml` provide a single-node kind test volume. Multi-node deployments require a shared filesystem or supported object store and suitable replication, TLS, operator webhooks and external secret management.
 
 Enable the optional React workload using `--set frontend.enabled=true`; it proxies `/api/` to the internal `hidden-api` Service. The app chart supports CPU autoscaling for inference, bounded at three replicas to match the request topic partitions. Production scaling needs Metrics Server and a shared model cache or separately provisioned model volume. KEDA Kafka scaling can use the inference consumer group and topic with a lag threshold, but has not been installed or measured.
+
+## Full-stack development deployment
+
+The full profile uses the same pinned Flink 1.20.1 and Fluss 0.8.0 connectors as Linux Compose. After the isolated cluster, Strimzi and Flink Operator are running, create the `hidden-object-store` Secret in `hidden-data` (AWS access key, secret key and optional bucket list) using local test values. Then apply:
+
+```powershell
+kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/full-lakehouse.yaml
+kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/flink-state-pvc.yaml
+kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/model-pvc.yaml
+helm upgrade --install hidden infrastructure/helm/hidden -n hidden-app --kube-context kind-hidden-dev -f infrastructure/helm/hidden/values-local.yaml -f infrastructure/helm/hidden/values-full.yaml --wait
+```
+
+Load `hidden-app`, `hidden-frontend`, `hidden-flink` and `hidden-inference` images into the named kind cluster first. The object store and Kafka are internal ClusterIP Services. The CI job demonstrates creation of the Secret and synthetic-only archive verification. The Fluss remote volume and Flink state volume use `ReadWriteOnce` for the one-node development cluster. For a multi-node profile supply shared storage, replication, a private registry, real secret management and appropriate TLS. `network-policies.yaml` restricts data/streaming ingress on enforcing CNIs; kind's default CNI does not prove enforcement.
+
+For monitoring, create ConfigMaps from `infrastructure/kubernetes/prometheus.yml`, `monitoring/alerts.yml`, `monitoring/grafana/provisioning/datasources`, `monitoring/grafana/provisioning/dashboards` and `monitoring/grafana/dashboards`, as performed by the CI workflow. Provision the `hidden-grafana` Secret with Grafana admin settings, then apply `monitoring-access.yaml` and `monitoring.yaml`. The monitoring access manifest contains cluster-wide read-only node discovery and node metrics proxy access for this isolated profile; restrict or substitute with your organization's monitoring stack for a shared cluster. Prometheus discovers all API/inference replicas through headless Services, gathers kube-state-metrics and kubelet cAdvisor data, and Grafana provisions the eight dashboards.
+
+```powershell
+kubectl --context kind-hidden-dev -n hidden-app port-forward svc/hidden-frontend 8080:8080
+kubectl --context kind-hidden-dev -n hidden-monitoring port-forward svc/grafana 13000:3000
+```
+
+Use the explicit CI workflow steps for the exact SQL endpoint replacements and test assertions. Full-stack CI validation is in progress. Do not mix the isolated development credentials with production settings.

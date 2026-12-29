@@ -11,6 +11,7 @@ scrape_configs:
       - names: ["inference"]
         type: A
         port: 9101
+        refresh_interval: 5s
   - job_name: hidden-streaming
     static_configs:
       - targets: ["metrics-exporter:9102"]

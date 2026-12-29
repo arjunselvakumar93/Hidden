@@ -241,6 +241,10 @@ jobs:
           for query in 'hidden_flink_taskmanagers' 'hidden_flink_checkpoints_completed' 'hidden_kafka_consumer_lag' 'hidden_kafka_topic_end_offset{topic="pipeline.fluss.audit"}' 'hidden_iceberg_catalog_tables'; do
             curl -fsS -G http://127.0.0.1:9090/api/v1/query --data-urlencode "query=$query" | jq -e '.data.result | length > 0'
           done
+          for i in {1..30}; do
+            if curl -fsS -G http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=sum(hidden_inference_requests_total)' | jq -e '.data.result | length > 0'; then break; fi
+            sleep 3
+          done
           curl -fsS -G http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=sum(hidden_inference_requests_total)' | jq -e '.data.result | length > 0'
           curl -fsS http://127.0.0.1:8000/api/operations | jq -e '.samples==9 and .inference_p95_ms>=0 and .pipeline_p95_ms>=0 and (.consumer_lag|length)>0'
           curl -fsS http://127.0.0.1:3000/api/health | jq -e '.database=="ok"'
@@ -251,7 +255,7 @@ jobs:
         run: docker compose --profile lakehouse --profile archive --profile inference --profile monitoring down
   kubernetes-smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - name: Create isolated kind cluster
@@ -269,6 +273,8 @@ jobs:
           kind load docker-image hidden-frontend:0.1.0 --name hidden-dev
           docker build -t hidden-flink:0.1.0 streaming
           kind load docker-image hidden-flink:0.1.0 --name hidden-dev
+          docker build -t hidden-inference:0.1.0 -f infrastructure/docker/Dockerfile.inference .
+          kind load docker-image hidden-inference:0.1.0 --name hidden-dev
       - name: Install Strimzi and Kafka
         run: |
           set -euo pipefail
@@ -277,11 +283,18 @@ jobs:
           kubectl --context kind-hidden-dev -n hidden-streaming wait kafka/hidden --for=condition=Ready --timeout=300s
           kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/topics.yaml
           kubectl --context kind-hidden-dev -n hidden-streaming wait kafkatopic/study.received --for=condition=Ready --timeout=180s
+      - name: Fetch pinned Flink operator release chart
+        uses: actions/checkout@v4
+        with:
+          repository: apache/flink-kubernetes-operator
+          ref: c70325503016262820ff96280e0364c8081d4f8b
+          path: .tools/flink-operator
+          sparse-checkout: helm/flink-kubernetes-operator
+          persist-credentials: false
       - name: Install Flink Kubernetes Operator and submit session SQL
         run: |
           set -euo pipefail
-          helm repo add flink-operator https://archive.apache.org/dist/flink/flink-kubernetes-operator-1.10.0/
-          helm upgrade --install flink-operator flink-operator/flink-kubernetes-operator --version 1.10.0 --kube-context kind-hidden-dev -n hidden-streaming --set 'watchNamespaces={hidden-streaming}' --set webhook.create=false --wait --timeout 5m
+          helm upgrade --install flink-operator .tools/flink-operator/helm/flink-kubernetes-operator --kube-context kind-hidden-dev -n hidden-streaming --set 'watchNamespaces={hidden-streaming}' --set webhook.create=false --set image.repository=apache/flink-kubernetes-operator --set image.tag=1.10.0 --wait --timeout 5m
           kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/flink-state-pvc.yaml
           kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/flink-session.yaml
           for i in {1..60}; do
@@ -332,6 +345,88 @@ jobs:
           kubectl --context kind-hidden-dev -n hidden-app get deployment hidden-api -o json | jq -e '.status.readyReplicas==2'
           kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-frontend -- wget -qO- http://127.0.0.1:8080/api/overview | jq -e '.studies==3'
           kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; result=httpx.get('http://127.0.0.1:8000/api/overview').json(); print(result); assert result['studies']==3"
+      - name: Deploy full lakehouse and CPU inference on kind
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          test "$(kubectl config current-context)" = kind-hidden-dev
+          kubectl --context kind-hidden-dev -n hidden-data create secret generic hidden-object-store --from-literal=AWS_ACCESS_KEY_ID=hidden-dev --from-literal=AWS_SECRET_ACCESS_KEY=hidden-local-test --from-literal=S3_BUCKET=hidden-imaging,hidden-history
+          kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/full-lakehouse.yaml
+          kubectl --context kind-hidden-dev -n hidden-data rollout status statefulset/object-store --timeout=300s
+          kubectl --context kind-hidden-dev -n hidden-streaming rollout status statefulset/zookeeper --timeout=300s
+          kubectl --context kind-hidden-dev -n hidden-streaming rollout status statefulset/fluss-coordinator --timeout=300s
+          kubectl --context kind-hidden-dev -n hidden-streaming rollout status statefulset/fluss-tablet --timeout=300s
+          kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/model-pvc.yaml
+          kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-materializer -- env AWS_ACCESS_KEY_ID=hidden-dev AWS_SECRET_ACCESS_KEY=hidden-local-test IMAGE_ARCHIVE_ENDPOINT=http://object-store.hidden-data.svc.cluster.local:8333 IMAGE_ARCHIVE_BUCKET=hidden-imaging python -c "from services.archive import ImageArchive; a=ImageArchive.from_environment(); existing={b['Name'] for b in a.client.list_buckets()['Buckets']}; [a.client.create_bucket(Bucket=b) for b in ('hidden-imaging','hidden-history') if b not in existing]"
+          helm upgrade --install hidden infrastructure/helm/hidden -n hidden-app --kube-context kind-hidden-dev -f infrastructure/helm/hidden/values-local.yaml -f infrastructure/helm/hidden/values-full.yaml --wait --timeout 5m
+          kubectl --context kind-hidden-dev -n hidden-app get deployment hidden-inference -o json | jq -e '.status.readyReplicas==2'
+          kubectl --context kind-hidden-dev -n hidden-app exec -i deployment/hidden-materializer -- python - /tmp/hidden-full-fixtures --count 3 < scripts/synthetic_dicom.py
+          kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-materializer -- env AWS_ACCESS_KEY_ID=hidden-dev AWS_SECRET_ACCESS_KEY=hidden-local-test IMAGE_ARCHIVE_ENDPOINT=http://object-store.hidden-data.svc.cluster.local:8333 IMAGE_ARCHIVE_BUCKET=hidden-imaging python -m services.replay /tmp/hidden-full-fixtures --rate 5
+          for i in {1..60}; do
+            if kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; r=httpx.get('http://127.0.0.1:8000/api/overview').json(); assert r['completed']==6 and r['failed']==0"; then break; fi
+            sleep 3
+          done
+          kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; r=httpx.get('http://127.0.0.1:8000/api/overview').json(); print(r); assert r['studies']==6 and r['completed']==6 and r['failed']==0"
+          kubectl --context kind-hidden-dev -n hidden-app exec -i deployment/hidden-materializer -- env AWS_ACCESS_KEY_ID=hidden-dev AWS_SECRET_ACCESS_KEY=hidden-local-test KAFKA_BOOTSTRAP=hidden-kafka-bootstrap.hidden-streaming.svc.cluster.local:9092 IMAGE_ARCHIVE_ENDPOINT=http://object-store.hidden-data.svc.cluster.local:8333 IMAGE_ARCHIVE_BUCKET=hidden-imaging VERIFY_ARCHIVE_ALLOW_UNARCHIVED=1 python - < scripts/verify_archive.py | tee /tmp/kind-archive.json
+          jq -e '.verified_objects==3' /tmp/kind-archive.json
+      - name: Verify Fluss and Iceberg queries in kind
+        timeout-minutes: 7
+        run: |
+          set -euo pipefail
+          submit_sql() {
+            name=$1
+            sed -e 's/kafka:29092/hidden-kafka-bootstrap.hidden-streaming.svc.cluster.local:9092/g' -e 's/postgres:5432/postgres.hidden-data.svc.cluster.local:5432/g' -e 's/object-store:8333/object-store.hidden-data.svc.cluster.local:8333/g' "$2" > "/tmp/$name.sql"
+            kubectl --context kind-hidden-dev -n hidden-streaming exec -i deployment/hidden-flink -- sh -c "cat >/tmp/$name.sql" < "/tmp/$name.sql"
+            timeout 90s kubectl --context kind-hidden-dev -n hidden-streaming exec deployment/hidden-flink -- /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=hidden-flink-rest -f "/tmp/$name.sql" | tee "/tmp/$name.log"
+          }
+          submit_sql fluss-state lakehouse/current-state.sql
+          grep -q 'Job ID:' /tmp/fluss-state.log
+          submit_sql iceberg-write lakehouse/iceberg-compose.sql
+          grep -q 'Job ID:' /tmp/iceberg-write.log
+          correlation=$(kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; print(httpx.get('http://127.0.0.1:8000/api/studies?limit=1').json()[0]['payload']['correlation_id'])")
+          cat >/tmp/kind-fluss-query.sql <<SQL
+          SET 'execution.runtime-mode' = 'batch';
+          SET 'sql-client.execution.result-mode' = 'tableau';
+          CREATE CATALOG hidden_live WITH ('type'='fluss','bootstrap.servers'='coordinator-server:9123');
+          SELECT event_type FROM hidden_live.hidden.study_current WHERE correlation_id='$correlation';
+          SQL
+          for i in {1..5}; do
+            if submit_sql kind-fluss-read /tmp/kind-fluss-query.sql && grep -E '\|[[:space:]]*inference.completed[[:space:]]*\|' /tmp/kind-fluss-read.log; then break; fi
+            sleep 5
+          done
+          grep -E '\|[[:space:]]*inference.completed[[:space:]]*\|' /tmp/kind-fluss-read.log
+          for i in {1..6}; do
+            if submit_sql kind-history-read lakehouse/iceberg-verify-compose.sql && grep -E '\|[[:space:]]*6[[:space:]]*\|[[:space:]]*6[[:space:]]*\|' /tmp/kind-history-read.log; then break; fi
+            sleep 5
+          done
+          grep -E '\|[[:space:]]*6[[:space:]]*\|[[:space:]]*6[[:space:]]*\|' /tmp/kind-history-read.log
+      - name: Deploy Kubernetes monitoring and verify real metrics
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          kubectl --context kind-hidden-dev -n hidden-monitoring create configmap hidden-prometheus --from-file=prometheus.yml=infrastructure/kubernetes/prometheus.yml --from-file=alerts.yml=monitoring/alerts.yml
+          kubectl --context kind-hidden-dev -n hidden-monitoring create configmap hidden-grafana-datasource --from-file=monitoring/grafana/provisioning/datasources
+          kubectl --context kind-hidden-dev -n hidden-monitoring create configmap hidden-grafana-provider --from-file=monitoring/grafana/provisioning/dashboards
+          kubectl --context kind-hidden-dev -n hidden-monitoring create configmap hidden-grafana-dashboards --from-file=monitoring/grafana/dashboards
+          kubectl --context kind-hidden-dev -n hidden-monitoring create secret generic hidden-grafana --from-literal=GF_SECURITY_ADMIN_USER=hidden --from-literal=GF_SECURITY_ADMIN_PASSWORD=hidden-local
+          kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/monitoring-access.yaml
+          kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/monitoring.yaml
+          for deployment in prometheus grafana kube-state-metrics; do
+            kubectl --context kind-hidden-dev -n hidden-monitoring rollout status deployment/$deployment --timeout=180s
+          done
+          kubectl --context kind-hidden-dev -n hidden-app rollout status deployment/hidden-metrics-exporter --timeout=180s
+          kubectl --context kind-hidden-dev -n hidden-monitoring port-forward service/prometheus 19090:9090 >/tmp/prom-forward.log 2>&1 &
+          kubectl --context kind-hidden-dev -n hidden-monitoring port-forward service/grafana 13000:3000 >/tmp/grafana-forward.log 2>&1 &
+          for i in {1..30}; do
+            if curl -fsS -G http://127.0.0.1:19090/api/v1/query --data-urlencode 'query=kube_pod_status_ready{namespace="hidden-app"}' | jq -e '.data.result|length>0'; then break; fi
+            sleep 3
+          done
+          for query in 'kube_pod_status_ready{namespace="hidden-app"}' 'container_memory_working_set_bytes{namespace="hidden-app"}' 'container_cpu_usage_seconds_total{namespace="hidden-app"}' 'hidden_flink_taskmanagers' 'hidden_iceberg_catalog_tables'; do
+            curl -fsS -G http://127.0.0.1:19090/api/v1/query --data-urlencode "query=$query" | jq -e '.data.result|length>0'
+          done
+          curl -fsS -u hidden:hidden-local 'http://127.0.0.1:13000/api/search?type=dash-db' | jq -e 'length>=7'
+          kubectl --context kind-hidden-dev -n hidden-data get statefulsets,pvc
+          kubectl --context kind-hidden-dev -n hidden-streaming get statefulsets,pvc
       - if: failure()
         run: |
           kubectl --context kind-hidden-dev get pods -A || true

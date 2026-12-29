@@ -12,7 +12,7 @@ from confluent_kafka import Consumer, TopicPartition
 from services.events import Event
 
 
-def verify(bootstrap: str, endpoint: str, bucket: str):
+def verify(bootstrap: str, endpoint: str, bucket: str, allow_unarchived: bool = False):
     s3 = boto3.client(
         "s3",
         endpoint_url=endpoint,
@@ -49,9 +49,9 @@ def verify(bootstrap: str, endpoint: str, bucket: str):
             if message is None or message.error() or message.partition() not in endings:
                 continue
             event = Event.model_validate_json(message.value())
-            if not event.archive_key:
+            if not event.archive_key and not allow_unarchived:
                 raise RuntimeError("archive key absent from received event")
-            if event.archive_key not in verified:
+            if event.archive_key and event.archive_key not in verified:
                 response = s3.get_object(Bucket=bucket, Key=event.archive_key)
                 digest = hashlib.sha256()
                 count = 0
@@ -85,6 +85,7 @@ if __name__ == "__main__":
                 os.environ["KAFKA_BOOTSTRAP"],
                 os.environ["IMAGE_ARCHIVE_ENDPOINT"],
                 os.environ["IMAGE_ARCHIVE_BUCKET"],
+                allow_unarchived=os.getenv("VERIFY_ARCHIVE_ALLOW_UNARCHIVED") == "1",
             ),
             indent=2,
         )
