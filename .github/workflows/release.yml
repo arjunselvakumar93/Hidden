@@ -33,7 +33,8 @@ jobs:
           docker build -t "$registry/api:$VERSION" -f infrastructure/docker/Dockerfile .
           docker build -t "$registry/inference:$VERSION" -f infrastructure/docker/Dockerfile.inference .
           docker build -t "$registry/streaming:$VERSION" streaming
-          for component in api inference streaming; do
+          docker build -t "$registry/frontend:$VERSION" -f infrastructure/docker/Dockerfile.frontend .
+          for component in api inference streaming frontend; do
             docker push "$registry/$component:$VERSION"
             docker inspect --format='{{join .RepoDigests "\n"}}' "$registry/$component:$VERSION" >> release-digests.txt
           done

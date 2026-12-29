@@ -64,6 +64,7 @@ def infer(event, client, model, max_attempts=3, retry_delay=0.25):
         )
     except (
         ValueError,
+        pydicom.errors.InvalidDicomError,
         RuntimeError,
         httpx.HTTPError,
         NotImplementedError,

@@ -14,7 +14,7 @@
 | Fluss live-state | Partially implemented; native Windows RocksDB dependency blocks reliable tablet leader and writes |
 | Prometheus and Grafana | Implemented and runtime verified for native app, worker, Kafka/Flink metrics; Kubernetes/Fluss detail unavailable |
 | Native worker and Flink recovery | Implemented and runtime verified |
-| Kubernetes local and full profiles | Blocked by Docker Desktop/WSL; initial manifests and Helm render verified |
-| Automated testing | 19 Python tests and one six-view Playwright test passed |
-| Distributed benchmarking | Partially implemented; real Kafka/API/CPU inference and local recovery measured, sustained end-to-end and Kubernetes benchmarks pending |
+| Kubernetes local and full profiles | Isolated Linux kind smoke runtime verified; full profile and local Docker/WSL remain blocked |
+| Automated testing | 20 Python tests passed, 3 live native tests skipped; prior six-view Playwright test passed |
+| Distributed benchmarking | Partially implemented; real Kafka/API/CPU inference, 100/1k/10k metadata bursts and Kubernetes API recovery measured; sustained end-to-end and distributed inference scaling pending |
 | Clinical evaluation, high availability and production hardening | Not implemented |

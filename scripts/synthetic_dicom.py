@@ -25,6 +25,7 @@ def create(path: Path):
     ds.PatientIdentityRemoved = "YES"
     ds.BurnedInAnnotation = "NO"
     ds.Modality = "DX"
+    ds.ViewPosition = "AP"
     ds.Rows = ds.Columns = 64
     ds.SamplesPerPixel = 1
     ds.PhotometricInterpretation = "MONOCHROME2"

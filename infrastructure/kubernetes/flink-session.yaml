@@ -10,16 +10,32 @@ spec:
   flinkVersion: v1_20
   serviceAccount: flink
   flinkConfiguration:
-    taskmanager.numberOfTaskSlots: "2"
+    taskmanager.numberOfTaskSlots: "4"
+    taskmanager.memory.jvm-metaspace.size: "512m"
+    state.checkpoints.dir: file:///opt/flink/checkpoints
+    state.savepoints.dir: file:///opt/flink/checkpoints/savepoints
     execution.checkpointing.interval: 30s
     restart-strategy.type: fixed-delay
     restart-strategy.fixed-delay.attempts: "5"
     restart-strategy.fixed-delay.delay: 10s
+  podTemplate:
+    spec:
+      securityContext:
+        fsGroup: 9999
+      containers:
+        - name: flink-main-container
+          volumeMounts:
+            - name: flink-state
+              mountPath: /opt/flink/checkpoints
+      volumes:
+        - name: flink-state
+          persistentVolumeClaim:
+            claimName: hidden-flink-state
   jobManager:
     resource:
       memory: "1024m"
       cpu: 1
   taskManager:
     resource:
-      memory: "1536m"
+      memory: "2048m"
       cpu: 1

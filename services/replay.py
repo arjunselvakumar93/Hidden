@@ -11,6 +11,7 @@ from confluent_kafka import Producer
 from services.archive import ImageArchive
 from services.config import KAFKA, ORTHANC, ORTHANC_AUTH
 from services.events import Event, now
+from services.kafka_io import publish
 
 
 def inspect(path: Path):
@@ -65,17 +66,12 @@ def replay(directory: Path, rate: float, repeat: bool):
                     received_at=now(),
                     archive_key=archive_key,
                 )
-                errors = []
-                producer.produce(
+                publish(
+                    producer,
                     event.event_type,
-                    key=str(event.correlation_id),
-                    value=event.model_dump_json(),
-                    on_delivery=lambda error, _: errors.append(error)
-                    if error
-                    else None,
+                    str(event.correlation_id),
+                    event.model_dump_json(),
                 )
-                if producer.flush(30) or errors:
-                    raise RuntimeError("Kafka delivery failed")
                 time.sleep(max(0, 1 / rate - (time.monotonic() - started)))
             if not repeat:
                 return

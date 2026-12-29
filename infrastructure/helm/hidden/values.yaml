@@ -16,3 +16,6 @@ inference:
     minReplicas: 1
     maxReplicas: 3
     targetCPUUtilizationPercentage: 70
+frontend:
+  enabled: false
+  image: hidden-frontend:0.1.0

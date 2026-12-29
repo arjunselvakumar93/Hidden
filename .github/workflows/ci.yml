@@ -37,7 +37,7 @@ jobs:
       - run: npm run build
   containers:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -62,24 +62,40 @@ jobs:
           docker compose exec -T jobmanager /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=jobmanager -f /tmp/hidden-pipeline.sql | tee /tmp/flink-submit.log
           grep -q 'Job ID:' /tmp/flink-submit.log
       - name: Ingest synthetic DICOM and verify actual requests
+        env:
+          AWS_ACCESS_KEY_ID: hidden-dev
+          AWS_SECRET_ACCESS_KEY: hidden-local-test
+          IMAGE_ARCHIVE_ENDPOINT: http://127.0.0.1:8333
+          IMAGE_ARCHIVE_BUCKET: hidden-imaging
         run: |
           set -euo pipefail
+          docker compose --profile archive up -d object-store
+          for i in {1..30}; do
+            if python -c "from services.archive import ImageArchive; ImageArchive.from_environment().client.list_buckets()"; then break; fi
+            sleep 2
+          done
+          python - <<'PY'
+          from services.archive import ImageArchive
+          archive = ImageArchive.from_environment()
+          if archive.bucket not in {bucket["Name"] for bucket in archive.client.list_buckets()["Buckets"]}:
+              archive.client.create_bucket(Bucket=archive.bucket)
+          PY
           python -m scripts.synthetic_dicom data/ci --count 3
           python -m services.replay data/ci --rate 5
+          KAFKA_BOOTSTRAP=localhost:9092 python -m scripts.verify_archive | tee /tmp/archive-results.json
+          jq -e '.verified_objects==3' /tmp/archive-results.json
           for i in {1..60}; do
             if curl -fsS http://127.0.0.1:8000/api/streaming | jq -e 'any(.[]; .event_type=="inference.requested" and .events==3)' >/dev/null; then break; fi
             sleep 3
           done
           curl -fsS http://127.0.0.1:8000/api/overview | jq -e '.studies==3'
           curl -fsS http://127.0.0.1:8000/api/streaming | jq -e 'any(.[]; .event_type=="inference.requested" and .events==3)'
-      - name: Verify Fluss live-state writes on Linux
-        timeout-minutes: 6
+      - name: Verify Fluss lifecycle, primary-key state and streaming log
+        timeout-minutes: 7
         run: |
           set -euo pipefail
           docker compose --profile lakehouse up -d zookeeper coordinator-server tablet-server
-          # CI uses the real validated synthetic study event and no fabricated inference prediction.
-          sed 's/inference.completed;inference.failed/study.validated/' lakehouse/fluss-compose.sql > /tmp/fluss-ci.sql
-          docker compose cp /tmp/fluss-ci.sql jobmanager:/tmp/fluss-ci.sql
+          docker compose cp lakehouse/current-state.sql jobmanager:/tmp/fluss-ci.sql
           for i in {1..5}; do
             if timeout 90s docker compose exec -T jobmanager /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=jobmanager -f /tmp/fluss-ci.sql | tee /tmp/fluss-submit.log && grep -q 'Job ID:' /tmp/fluss-submit.log; then break; fi
             sleep 10
@@ -91,21 +107,54 @@ jobs:
           SET 'execution.runtime-mode' = 'batch';
           SET 'sql-client.execution.result-mode' = 'tableau';
           CREATE CATALOG hidden_live WITH ('type'='fluss','bootstrap.servers'='coordinator-server:9123');
-          SELECT event_type FROM hidden_live.hidden.study_state WHERE correlation_id='$correlation';
+          SELECT event_type FROM hidden_live.hidden.study_current WHERE correlation_id='$correlation';
           SQL
           docker compose cp /tmp/fluss-query.sql jobmanager:/tmp/fluss-query.sql
           for i in {1..6}; do
-            if timeout 60s docker compose exec -T jobmanager /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=jobmanager -f /tmp/fluss-query.sql | tee /tmp/fluss-query.log && grep -E '\|[[:space:]]*study.validated[[:space:]]*\|' /tmp/fluss-query.log; then break; fi
-            sleep 10
+            if timeout 45s docker compose exec -T jobmanager /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=jobmanager -f /tmp/fluss-query.sql | tee /tmp/fluss-query.log && grep -E '\|[[:space:]]*inference.requested[[:space:]]*\|' /tmp/fluss-query.log; then break; fi
+            sleep 5
           done
-          grep -E '\|[[:space:]]*study.validated[[:space:]]*\|' /tmp/fluss-query.log
+          grep -E '\|[[:space:]]*inference.requested[[:space:]]*\|' /tmp/fluss-query.log
+          docker compose cp lakehouse/fluss-log-read.sql jobmanager:/tmp/fluss-log-read.sql
+          timeout 90s docker compose exec -T jobmanager /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=jobmanager -f /tmp/fluss-log-read.sql | tee /tmp/fluss-reader.log
+          grep -q 'Job ID:' /tmp/fluss-reader.log
+          docker compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:29092 --topic pipeline.fluss.audit --from-beginning --max-messages 9 --timeout-ms 60000 > /tmp/fluss-audit.jsonl
+          jq -s -e 'map(.event_id)|unique|length==9' /tmp/fluss-audit.jsonl
+          jq -s -e 'map(.event_type)|unique|sort==["inference.requested","study.received","study.validated"]' /tmp/fluss-audit.jsonl
+      - name: Verify real CPU inference and two worker consumers
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          mkdir -p models
+          sudo chown 10001:10001 models
+          docker compose --profile inference up -d --build inference
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:8000/api/overview | jq -e '.completed==3 and .failed==0'; then break; fi
+            sleep 3
+          done
+          curl -fsS http://127.0.0.1:8000/api/overview | jq -e '.completed==3 and .failed==0'
+          docker compose --profile inference up -d --scale inference=2 inference
+          for i in {1..60}; do
+            docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:29092 --describe --group hidden-inference-v1 --members --verbose > /tmp/worker-members.log
+            if test "$(awk '$1=="hidden-inference-v1" && $5+0>0 {n++} END{print n+0}' /tmp/worker-members.log)" = 2; then break; fi
+            sleep 3
+          done
+          cat /tmp/worker-members.log
+          test "$(awk '$1=="hidden-inference-v1" && $5+0>0 {n++} END{print n+0}' /tmp/worker-members.log)" = 2
+          python -m scripts.synthetic_dicom data/ci-two --count 6
+          python -m services.replay data/ci-two --rate 5
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:8000/api/overview | jq -e '.completed==9 and .failed==0'; then break; fi
+            sleep 3
+          done
+          curl -fsS http://127.0.0.1:8000/api/overview | jq -e '.studies==9 and .completed==9 and .failed==0'
       - if: failure()
-        run: docker compose --profile lakehouse logs --tail=80
+        run: docker compose --profile lakehouse --profile archive --profile inference logs --tail=80
       - if: always()
-        run: docker compose --profile lakehouse down
+        run: docker compose --profile lakehouse --profile archive --profile inference down
   kubernetes-smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Create isolated kind cluster
@@ -119,6 +168,10 @@ jobs:
         run: |
           docker build -t hidden-app:0.1.0 -f infrastructure/docker/Dockerfile .
           kind load docker-image hidden-app:0.1.0 --name hidden-dev
+          docker build -t hidden-frontend:0.1.0 -f infrastructure/docker/Dockerfile.frontend .
+          kind load docker-image hidden-frontend:0.1.0 --name hidden-dev
+          docker build -t hidden-flink:0.1.0 streaming
+          kind load docker-image hidden-flink:0.1.0 --name hidden-dev
       - name: Install Strimzi and Kafka
         run: |
           set -euo pipefail
@@ -127,6 +180,22 @@ jobs:
           kubectl --context kind-hidden-dev -n hidden-streaming wait kafka/hidden --for=condition=Ready --timeout=300s
           kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/topics.yaml
           kubectl --context kind-hidden-dev -n hidden-streaming wait kafkatopic/study.received --for=condition=Ready --timeout=180s
+      - name: Install Flink Kubernetes Operator and submit session SQL
+        run: |
+          set -euo pipefail
+          helm repo add flink-operator https://archive.apache.org/dist/flink/flink-kubernetes-operator-1.10.0/
+          helm upgrade --install flink-operator flink-operator/flink-kubernetes-operator --version 1.10.0 --kube-context kind-hidden-dev -n hidden-streaming --set 'watchNamespaces={hidden-streaming}' --set webhook.create=false --wait --timeout 5m
+          kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/flink-state-pvc.yaml
+          kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/flink-session.yaml
+          for i in {1..60}; do
+            if kubectl --context kind-hidden-dev -n hidden-streaming get deployment hidden-flink >/dev/null 2>&1; then break; fi
+            sleep 3
+          done
+          kubectl --context kind-hidden-dev -n hidden-streaming rollout status deployment/hidden-flink --timeout=300s
+          sed 's/kafka:29092/hidden-kafka-bootstrap.hidden-streaming.svc.cluster.local:9092/g' streaming/pipeline.sql > /tmp/hidden-pipeline.sql
+          kubectl --context kind-hidden-dev -n hidden-streaming exec -i deployment/hidden-flink -- sh -c 'cat >/tmp/hidden-pipeline.sql' < /tmp/hidden-pipeline.sql
+          kubectl --context kind-hidden-dev -n hidden-streaming exec deployment/hidden-flink -- /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=hidden-flink-rest -f /tmp/hidden-pipeline.sql | tee /tmp/kind-flink.log
+          grep -q 'Job ID:' /tmp/kind-flink.log
       - name: Deploy persistent data services
         run: |
           set -euo pipefail
@@ -140,7 +209,7 @@ jobs:
         run: |
           set -euo pipefail
           kubectl --context kind-hidden-dev -n hidden-app create secret generic hidden-config --from-literal=DATABASE_URL=postgresql://hidden:hidden-local@postgres.hidden-data.svc.cluster.local:5432/hidden --from-literal=KAFKA_BOOTSTRAP=hidden-kafka-bootstrap.hidden-streaming.svc.cluster.local:9092 --from-literal=ORTHANC_URL=http://orthanc.hidden-data.svc.cluster.local:8042
-          helm upgrade --install hidden infrastructure/helm/hidden -n hidden-app --kube-context kind-hidden-dev -f infrastructure/helm/hidden/values-local.yaml --wait --timeout 180s
+          helm upgrade --install hidden infrastructure/helm/hidden -n hidden-app --kube-context kind-hidden-dev -f infrastructure/helm/hidden/values-local.yaml --set frontend.enabled=true --wait --timeout 180s
           kubectl --context kind-hidden-dev -n hidden-app get deployments,pods,services
           kubectl --context kind-hidden-dev -n hidden-data get statefulsets,pvc
       - name: Ingest synthetic DICOM through Kubernetes workloads
@@ -149,10 +218,10 @@ jobs:
           kubectl --context kind-hidden-dev -n hidden-app exec -i deployment/hidden-materializer -- python - /tmp/hidden-fixtures --count 3 < scripts/synthetic_dicom.py
           kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-materializer -- python -m services.replay /tmp/hidden-fixtures --rate 5
           for i in {1..60}; do
-            if kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; assert httpx.get('http://127.0.0.1:8000/api/overview').json()['studies']==3"; then break; fi
+            if kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; assert any(row['event_type']=='inference.requested' and row['events']==3 for row in httpx.get('http://127.0.0.1:8000/api/streaming').json())"; then break; fi
             sleep 2
           done
-          kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; result=httpx.get('http://127.0.0.1:8000/api/overview').json(); print(result); assert result['studies']==3"
+          kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; result=httpx.get('http://127.0.0.1:8000/api/overview').json(); print(result); assert result['studies']==3; assert any(row['event_type']=='inference.requested' and row['events']==3 for row in httpx.get('http://127.0.0.1:8000/api/streaming').json())"
       - name: Verify API pod recreation and scaling
         run: |
           set -euo pipefail
@@ -164,6 +233,7 @@ jobs:
           kubectl --context kind-hidden-dev -n hidden-app scale deployment/hidden-api --replicas=2
           kubectl --context kind-hidden-dev -n hidden-app rollout status deployment/hidden-api --timeout=120s
           kubectl --context kind-hidden-dev -n hidden-app get deployment hidden-api -o json | jq -e '.status.readyReplicas==2'
+          kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-frontend -- wget -qO- http://127.0.0.1:8080/api/overview | jq -e '.studies==3'
           kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; result=httpx.get('http://127.0.0.1:8000/api/overview').json(); print(result); assert result['studies']==3"
       - if: failure()
         run: |

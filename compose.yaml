@@ -81,6 +81,16 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
     ports: ["127.0.0.1:8000:8000"]
+    networks:
+      default:
+        aliases: [hidden-api]
+  frontend:
+    profiles: [web]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.frontend
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: [api]
   materializer:
     build:
       context: .
@@ -125,6 +135,16 @@ services:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports: ["127.0.0.1:3000:3000"]
+  object-store:
+    profiles: [archive]
+    image: chrislusf/seaweedfs:4.27
+    command: ["mini", "-dir=/data", "-ip=object-store", "-ip.bind=0.0.0.0", "-s3.port=8333", "-webdav=false", "-admin.ui=false", "-master.telemetry=false", "-s3.port.iceberg=0"]
+    environment:
+      AWS_ACCESS_KEY_ID: hidden-dev
+      AWS_SECRET_ACCESS_KEY: hidden-local-test
+      S3_BUCKET: hidden-imaging,hidden-history
+    ports: ["127.0.0.1:8333:8333"]
+    volumes: [object-store:/data]
   zookeeper:
     profiles: [lakehouse]
     image: zookeeper:3.8.4
@@ -167,6 +187,7 @@ volumes:
   postgres:
   orthanc:
   checkpoints:
+  object-store:
 
   fluss-zookeeper:
   fluss-remote:

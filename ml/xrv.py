@@ -3,6 +3,7 @@
 from pathlib import Path
 import time
 import hashlib
+from uuid import uuid4
 import httpx
 import numpy as np
 import pydicom
@@ -24,7 +25,7 @@ def acquire_weights(cache_dir: Path):
         and hashlib.sha256(target.read_bytes()).hexdigest() == WEIGHTS_SHA256
     ):
         return target
-    partial = target.with_suffix(".part")
+    partial = target.with_suffix(f".{uuid4().hex}.part")
     digest = hashlib.sha256()
     with httpx.stream(
         "GET", WEIGHTS_URL, follow_redirects=True, timeout=90

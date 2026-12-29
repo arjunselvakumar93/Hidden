@@ -5,8 +5,13 @@ import json
 
 from confluent_kafka import Producer
 from pydantic import ValidationError
+from prometheus_client import Counter
 
 from services.events import Event
+
+PUBLISHED = Counter(
+    "hidden_kafka_published_total", "Acknowledged Kafka publications", ["topic"]
+)
 
 DEAD_LETTER_TOPIC = "pipeline.dead-letter"
 
@@ -21,6 +26,7 @@ def publish(producer: Producer, topic: str, key: str, payload: str):
     )
     if producer.flush(30) or errors:
         raise RuntimeError(f"Kafka delivery failed for {topic}")
+    PUBLISHED.labels(topic).inc()
 
 
 def decode(message, producer, expected_type=None):

@@ -70,7 +70,7 @@ See docs/benchmarks.md for numeric measurements. No full cluster or sustained th
 
 | Test | Result |
 | --- | --- |
-| Linux CI Compose | Kafka, PostgreSQL, Orthanc, Flink, API and projection started; three generated synthetic DICOM studies produced real inference requests. Fluss readback still pending. |
+| Linux CI Compose | Kafka, PostgreSQL, Orthanc, Flink, API and projection started; three generated synthetic DICOM studies produced real inference requests. Fluss primary-key table creation, write and point read passed in the subsequent run. |
 | Isolated kind CI | Strimzi Kafka/KRaft and topics Ready; PostgreSQL 5Gi and Orthanc 10Gi claims bound; Helm deployed API and materializer; three synthetic DICOM studies reached the API. |
 | Kubernetes resilience | API pod recreated in 5 seconds; deployment scaled to 2 ready replicas and retained all 3 records. |
 | S3 DICOM archive | 19 previously approved frontal copies replayed and downloaded from SeaweedFS; SHA-256 verified all 19 objects (181,025,250 bytes). |
@@ -89,3 +89,7 @@ The native PostgreSQL/API still report 19 completed studies. The original Window
 | 10,000 | 10000/10000 | 0/0 | 0 | 16100.38 | 3696.23 | 1087.65 | 1168.97 | 1188.10 | 386.1 |
 
 `python -m benchmarks.kafka_burst` measures batch publication followed by consumption and commit, including consumer startup and queue time. It does not measure medical pipeline latency. The 10k run distributed 3347/3291/3362 records across partitions; host memory utilization ranged from 92.3% to 92.6%. See earlier results above for actual model and streaming measurements.
+
+Linux Fluss evidence: [run 52504968941](https://github.com/arjunselvakumar93/Hidden/actions/runs/52504968941). The previous query failed with a pending slot request timeout. Increasing Flink to four task slots fixed it; Fluss accepted the real `study.validated` event from Kafka via Flink, and a batch SQL point read returned one row in 2.36 seconds. This verifies coordinator/tablet operation and primary-key writes/reads in Linux. Append-log and multi-stage update verification are the next smoke-test targets.
+
+All four Verify jobs succeeded for commit 73341a8 (run 52504968941): Python, frontend, actual Compose including Fluss and isolated kind. The next expanded workflow adds lifecycle log streaming, archive, CPU scaling and operator deployment tests; these additions require independent verification.
