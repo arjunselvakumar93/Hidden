@@ -1,6 +1,7 @@
 """Bounded read-only Fluss point query through the supported Flink SQL Gateway REST API."""
 
 import os
+import logging
 import re
 import time
 from urllib.parse import urlparse
@@ -22,7 +23,7 @@ def current_state(correlation: UUID):
         session_path = None
         try:
             response = client.post(
-                "/v1/sessions",
+                "/v2/sessions",
                 json={
                     "properties": {
                         "execution.target": "remote",
@@ -35,11 +36,12 @@ def current_state(correlation: UUID):
             )
             response.raise_for_status()
             handle = response.json()["sessionHandle"]
-            session_path = f"/v1/sessions/{handle}"
+            session_path = f"/v2/sessions/{handle}"
             response = client.post(
                 session_path + "/configure-session",
                 json={
-                    "statement": f"CREATE CATALOG hidden_live WITH ('type'='fluss','bootstrap.servers'='{coordinator}')"
+                    "statement": f"CREATE CATALOG hidden_live WITH ('type'='fluss','bootstrap.servers'='{coordinator}')",
+                    "executionTimeout": 15000,
                 },
             )
             response.raise_for_status()
@@ -75,8 +77,14 @@ def current_state(correlation: UUID):
                     raise ValueError("unexpected gateway result path")
                 result_path = next_path
                 time.sleep(0.25)
-        except (httpx.HTTPError, KeyError, TypeError, ValueError):
-            pass
+        except httpx.HTTPStatusError as exc:
+            logging.warning(
+                "Fluss SQL Gateway HTTP %s during %s",
+                exc.response.status_code,
+                exc.request.method,
+            )
+        except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+            logging.warning("Fluss SQL Gateway read failed: %s", type(exc).__name__)
         finally:
             if session_path:
                 try:
