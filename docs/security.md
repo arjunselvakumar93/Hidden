@@ -65,3 +65,28 @@ The follow-up [run 53119293537](https://github.com/arjunselvakumar93/Hidden/acti
 The laptop profile binds development service ports to loopback. The Kubernetes deployment uses private ClusterIP Services and optional namespace ingress policies; the default kind CNI does not establish network-policy enforcement. The Flink operator validation webhook is disabled for isolated CI only; shared deployments require the supported cert-manager-backed webhook, TLS, a suitable CNI and proper access policy. Kubernetes monitoring uses dedicated service accounts with scoped read permissions and isolated node metrics proxy access. Further production security and multi-node availability work remains open.
 
 The GitHub release environment is restricted to `main` and requires the repository owner to approve manual publishing. The workflow records versioned image digests, rejects existing version tags when detected by the registry, and scans fixable high/critical vulnerabilities before pushing. No release has been dispatched. The feature branch and draft PR remain unmerged.
+
+## Phase 4 security investigation
+
+The January 1 upstream Maven metadata check confirms the most recent published artifacts targeting Flink 1.20 are CDC `3.7.0-1.20` and Iceberg `1.12.0`. Hadoop publishes `3.5.0`; its project POM upgrades Jackson to 2.18.6, Avro to 1.11.5 and Jetty to 9.4.58 while retaining JLine 3.9.0. Some scanner-fixed versions remain newer. The candidate updates Hadoop client API and runtime together, preserving the Flink 1.20, Iceberg and CDC connector versions. The existing Compose, kind and demo tests will determine compatibility and Trivy will quantify the findings. No individual shaded classes are replaced. Guava advisories list an Android fixed variant; substituting that artifact into a JRE bundle needs upstream compatibility evidence.
+
+- [CDC Maven metadata](https://repo.maven.apache.org/maven2/org/apache/flink/flink-sql-connector-postgres-cdc/maven-metadata.xml)
+- [Iceberg Flink 1.20 metadata](https://repo.maven.apache.org/maven2/org/apache/iceberg/iceberg-flink-runtime-1.20/maven-metadata.xml)
+- [Hadoop 3.5.0 dependency POM](https://repo.maven.apache.org/maven2/org/apache/hadoop/hadoop-project/3.5.0/hadoop-project-3.5.0.pom)
+
+The official Python 3.11 slim and slim-trixie tags had the same digest as the existing pinned image. The supported slim-bookworm variant has a different digest. The new CI comparison scans both base variants as a separate advisory experiment; moving to an older distribution must be justified by vulnerability and local CPU wheel compatibility evidence. An Alpine migration is unsuitable without additional musl-compatible model-runtime validation. The release scanner and gate remain in place.
+
+### Observed Phase 4 outcome
+
+[Candidate run 53125024098](https://github.com/arjunselvakumar93/Hidden/actions/runs/53125024098) passed all seven CI jobs, including the full Compose and Kubernetes stacks and both demo profiles. Hadoop 3.5.0 resolved CVE-2025-52999 in the Hadoop Jackson-core 2.12.7 component, but introduced CVE-2026-68497 (Jackson-databind 2.18.6) and CVE-2026-89407 (Jackson-core 2.18.6). Comparing advisory, package and bundled-artifact identities found 29 unchanged, one resolved and two new findings. Streaming rose from 30 to 31 high, zero critical. For the release branch we retained 3.4.3 rather than accepting a net security regression. No individual bundles were manipulated. Both candidate and retained versions are documented with actual test evidence; the final repeat explicitly tests TaskManager checkpoint restoration with retained history.
+
+| Image | Merged baseline high / critical | Hadoop 3.5 candidate high / critical | Retained target |
+| --- | ---: | ---: | --- |
+| API | 54 / 0 | 54 / 0 | Pinned Trixie |
+| Frontend | 0 / 0 | 0 / 0 | Unchanged |
+| Streaming | 30 / 0 | 31 / 0 | Hadoop 3.4.3 |
+| Inference | 54 / 0 | 54 / 0 | Pinned Trixie |
+
+The same run scanned the official Python Debian base variants before application installation. Trixie had 56 high and zero critical, with two fixable packaging findings; Bookworm had 90 high and two critical, with two fixable findings. The API/inference build removes obsolete packaging installer code and measured 54 high, zero critical. Retain the current Trixie digest. Changing to Bookworm would worsen the measured baseline. See `python-base-variant-reports` and `other-container-vulnerability-reports` on the linked run. The 30 remaining fixable Java high findings require upstream compatible release updates; the release gate remains blocked.
+
+[Retained runtime run 53161101168](https://github.com/arjunselvakumar93/Hidden/actions/runs/53161101168), commit `1cc1834`, reproduced the original 30 high/zero critical streaming count. API and inference each reported 54 high/zero critical and frontend zero. The base comparisons again reported Trixie 56 high/zero critical and Bookworm 90 high/two critical. Compose and both demonstration profiles passed; the explicit TaskManager restart restored all three streaming jobs and retained historical rows. The findings and approval-controlled release gate remain visible.

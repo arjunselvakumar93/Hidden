@@ -1,15 +1,21 @@
 # Hidden
 
+[![Verify](https://github.com/arjunselvakumar93/Hidden/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/arjunselvakumar93/Hidden/actions/workflows/ci.yml)
+
 **Intelligence beneath the surface.**
 
-Hidden is a research engineering platform for real-time chest-radiography ingestion, event processing, CPU inference and streaming lakehouse analytics. It addresses the engineering challenge of carrying imaging studies through a traceable, durable pipeline while keeping DICOM bytes private, workloads independently scalable and operational state measurable. Model outputs are experimental research predictions.
+Hidden is a research engineering platform for real-time chest-radiography ingestion, event-driven processing, experimental CPU inference and streaming lakehouse analytics. Imaging workflows involve large private files, multiple processing stages and infrastructure that can fail independently. Hidden explores how researchers, imaging informatics teams and engineering teams can trace each study, preserve results, investigate delays and recover processing through independently scalable components.
+
+![Real synthetic dashboard from the verified kind deployment](docs/screenshots/overview.png)
+
+[Six genuine synthetic dashboard views](docs/screenshots/README.md) · [Five-minute demonstration](docs/demo.md) · [Portfolio and interview materials](docs/portfolio.md) · [Phase 4 acceptance evidence](docs/PHASE4_ACCEPTANCE.md)
 
 ## Architecture
 
 ```mermaid
 flowchart LR
     A[DICOM privacy gate] --> B[Orthanc]
-    B --> C[SeaweedFS S3 archive]
+    B --> C[Private SeaweedFS S3 archive]
     C --> D[Kafka metadata]
     D --> E[Flink stream processing]
     E --> F[CPU inference workers]
@@ -25,75 +31,52 @@ flowchart LR
     M[Prometheus] --> N[Grafana]
 ```
 
-Kafka transports metadata references in keyed partitions. Flink deduplicates, validates, enriches via CDC and computes event-time windows. CPU inference consumes requests and publishes versioned results. Fluss maintains current-state and append-only lifecycle tables; Iceberg stores historical snapshots on object storage. FastAPI exposes the durable PostgreSQL projection, the optional Fluss point query and the Iceberg snapshot summary. React displays six operational views. Acknowledged event delivery and idempotent projection support at-least-once processing with bounded deduplication, without an end-to-end exactly-once claim.
+Kafka carries references rather than image payloads. Flink validates metadata, deduplicates, enriches via CDC and computes event-time windows. Independent CPU workers publish versioned research-model results. Fluss serves the current state and lifecycle log; Iceberg stores historical snapshots on private object storage. FastAPI exposes the durable PostgreSQL projection, Fluss queries and Iceberg metadata. React presents six views, and Prometheus/Grafana provide observed health and performance. Stable event IDs and acknowledgement ordering support at-least-once delivery with idempotent projections.
 
-**Stack:** Python/FastAPI, React/TypeScript, PostgreSQL, Orthanc, Kafka 3.9, Flink 1.20, Fluss 0.8, Iceberg, SeaweedFS, TorchXRayVision model, PyTorch CPU, Docker Compose, Kubernetes, Strimzi, Flink Kubernetes Operator, Helm, Prometheus, Grafana and GitHub Actions. The Linux image pins and security upgrade history are in the [security review](docs/security.md); native validation used the earlier Flink 1.20.1 and Iceberg 1.8.1 versions.
+**Stack:** Python/FastAPI, React/TypeScript, PostgreSQL and CDC, Orthanc, Kafka 3.9, Flink 1.20, Fluss 0.8, Iceberg, SeaweedFS, PyTorch CPU, MONAI, TorchXRayVision, Docker Compose, Kubernetes, Strimzi, Flink Kubernetes Operator, Helm, GitHub Actions, Prometheus, Grafana and Trivy.
 
-## Evidence at a glance
+## Quick start
 
-- Nineteen approved real frontal DICOM copies were archived and SHA-256 verified; the patched CPU model rerun processed all 19 with zero failures and a 327.50 ms forward-pass p95.
-- A 10,000-event native metadata burst delivered all messages without missing records, duplicates or end lag at 3,696.23 consumed/committed records per second.
-- Equal 12-image synthetic Linux batches initially achieved 2.223 images/s with one worker and 3.592 images/s with two (1.616x speedup); repeats measured 0.719x, 0.806x, 0.785x and 1.060x. Every batch completed. Iceberg was queried at 33 unique historical rows and its earlier nine-row snapshot.
-- Linux Compose verified Fluss lifecycle and terminal writes, log streaming, Iceberg persistence and multiple recovery experiments. Full kind CI passed on January 1, with nine synthetic results, six archived objects, Fluss and Iceberg queries, storage and worker pod replacement, API rolling update, eight live Grafana dashboards and six browser views.
-
-See the [Phase 3 acceptance report](docs/FINAL_REPORT.md), [implementation status matrix](ROADMAP.md), [actual validation](docs/VALIDATION.md), [benchmark report](docs/benchmarks.md), [failure recovery](docs/failure-recovery.md), [architecture](ARCHITECTURE.md) and [synthetic dashboard screenshots](docs/screenshots/README.md).
-
-## Local development
-
-Prerequisites: a working Linux Docker engine with Compose v2, approximately 8+ GiB available for the core profile, Python 3.11 and Node 22. The optional profiles increase resource usage. On the 16 GiB laptop start only what fits, and use CI for full-stack verification. See [Docker setup](docs/docker.md) and [Windows troubleshooting](docs/troubleshooting.md).
-
-From the repository root in PowerShell, with a working Docker engine:
+Requires a Linux Docker engine with Compose v2, Python 3.11+ and adequate free memory. For Windows use PowerShell with Docker Desktop's working WSL2 backend. Clone the repository and enter it.
 
 ```powershell
 python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.txt -r requirements-dev.txt
-docker compose config --quiet
-docker compose up -d --build --wait kafka postgres orthanc jobmanager taskmanager api materializer
-./scripts/start-streaming.ps1
-.venv/Scripts/python -m scripts.synthetic_dicom data/synthetic --count 3
-.venv/Scripts/python -m services.replay data/synthetic --rate 1
+.venv/Scripts/python -m scripts.demo start --project hidden-demo-light
+.venv/Scripts/python -m scripts.demo run --project hidden-demo-light
+.venv/Scripts/python -m scripts.demo stop --project hidden-demo-light
 ```
 
-Run the UI locally:
+Linux uses `.venv/bin/python` in place of `.venv/Scripts/python`. The lightweight profile exercises ingestion, archive checksums, Kafka, real Flink requests and a single CPU model worker with three synthetic images, and omits the lakehouse and monitoring services to conserve memory. For Fluss/Iceberg and monitoring, use `--profile full --project hidden-demo-full` with the same commands and the documented model-cache prerequisite. Use a fresh demo project name for each stopped environment because named volumes are retained. The [run profiles guide](docs/run-profiles.md) has exact cross-platform commands, health/recovery steps, expected outputs, private service URLs and full kind Kubernetes instructions.
 
-```powershell
-cd frontend
-npm ci
-npm run dev
-```
+Open [React](http://127.0.0.1:8080), [FastAPI OpenAPI](http://127.0.0.1:8000/docs), [Flink](http://127.0.0.1:8081) and [Orthanc](http://127.0.0.1:8042). Full Compose also exposes [Prometheus](http://127.0.0.1:9090) and [Grafana](http://127.0.0.1:3000). A constrained Windows laptop can use synthetic-only CI while its Docker/WSL environment is repaired.
 
-Open http://127.0.0.1:5173, API http://127.0.0.1:8000/docs, Orthanc http://127.0.0.1:8042 and Flink http://127.0.0.1:8081. Orthanc uses isolated development credentials documented in Compose. Use only authorized, reviewed, de-identified imaging data; privacy markers alone do not prove anonymity.
+## Measured evidence
 
-Enable independently as resources permit:
+| Experiment | Observed result |
+| --- | --- |
+| Approved real frontal radiographs | 19 processed, zero failures; patched CPU forward-pass p95 216.75 ms |
+| Native 10,000-event metadata burst | 3,696.23 consumed/committed records/s; no missing or duplicate events, zero end lag |
+| Linux 12-image scaling | 1.616x, 0.719x, 0.806x, 0.785x, 1.060x, 1.367x measured in separate equal-batch experiments; all batches completed |
+| Full Compose | 33 synthetic studies, zero failures; Iceberg time travel and live CDC |
+| Full Kubernetes | 9 synthetic results, 6 archived objects, 36 unique Fluss lifecycle events; 8 Grafana dashboards and 6 browser views |
+| Kubernetes recovery | Phase 4 retained runtime: storage replacement 49 s, worker replacement 7 s, API rolling update 12 s |
+| Flink checkpoint restoration | All three streaming jobs restored in 5 s; nine unique historical results retained |
 
-```powershell
-docker compose --profile web up -d --build frontend
-docker compose --profile archive up -d object-store
-docker compose --profile inference up -d --build inference
-docker compose --profile lakehouse build sql-gateway
-docker compose --profile lakehouse up -d zookeeper coordinator-server tablet-server
-docker compose --profile lakehouse up -d --no-deps --no-recreate sql-gateway
-docker compose --profile monitoring up -d --build metrics-exporter prometheus grafana
-```
+See the [benchmark report](docs/benchmarks.md), [recovery evidence](docs/failure-recovery.md), [full validation history](docs/VALIDATION.md) and [implementation status](ROADMAP.md). The prior merged implementation passed all six checks in [run 53121070122](https://github.com/arjunselvakumar93/Hidden/actions/runs/53121070122); the badge tracks the main branch.
 
-Configure the optional archive and live/history API endpoints before starting the API, using private development credentials. Submit Fluss and Iceberg SQL using the steps in the Verify workflow and [Docker setup](docs/docker.md). The CPU model downloads a locally cached checksummed weight artifact; data and weights are excluded from Git.
+## Research and security
 
-## Kubernetes and CI/CD
+Real TCIA data and model weights remain local, excluded from source control. The local cohort is approved, reviewed and privacy-screened, with 19 real frontal copies used for engineering tests. All public CI and screenshots use generated fixtures. Model outputs are experimental, and the platform is intended for research and education. Clinical validation, multi-node production HA, sustained capacity and regulatory readiness remain outside the verified scope.
 
-Use the isolated cluster name `hidden-dev` and context `kind-hidden-dev`. The [Kubernetes guide](docs/kubernetes.md) shows pinned operator installation, Helm values, workload verification, private Services, PVCs, monitoring and rollback. `values-kind.yaml` reduces CPU reservations for the hosted integration node while retaining memory budgets and burst limits.
+The prior application-image scan eliminated all critical, frontend and Python high findings. Bundled Java high findings and Debian advisories remain; see the [security review](docs/security.md) and [advisory inventory](docs/security-findings.md). The main-only approval-controlled release workflow blocks fixable high/critical vulnerabilities. See the [v1.0.0 draft release notes](docs/release-v1.0.0.md).
 
-The Verify workflow runs actual tests on pull requests, main pushes, manually dispatched runs and feature pushes without open PRs. Covered tests include lint/format, Python, TypeScript build, secret scan, Compose runtime, synthetic DICOM, Fluss, Iceberg, recovery, scaling, Helm and kind. The [CI/CD guide](docs/ci-cd.md) describes the main-only approval-controlled GHCR release workflow and digest-based rollback. No release has been dispatched.
+## Learn and reproduce
 
-## Research data and security
-
-The local TCIA MIDRC-RICORD-1C subset is licensed for non-commercial research. The preparation and audit scripts preserve original files, reject identifying metadata and require explicit privacy markers. The archive is private and content-addressed. Source data, local model caches, native runtime and screenshots containing real study projections are excluded from Git. Public CI uses generated synthetic DICOMs. Container scan results and remaining findings are documented in [security and privacy](docs/security.md) and [validation](docs/VALIDATION.md); production release and clinical deployment require further review.
-
-## Learn Hidden
-
-- [Beginner-friendly distributed lab](docs/learning/phase2-lab.md)
-- [Streaming fundamentals](docs/learning/streaming.md)
-- [Streaming lakehouse](docs/learning/streaming-lakehouse.md)
-- [Kubernetes and Helm](docs/learning/kubernetes.md)
-- [Technical interview guide](docs/learning/interview-guide.md)
-
-Full multi-node HA, production security hardening, sustained maximum-load tests and clinical validation remain outside the verified research scope.
+- [Architecture and engineering decisions](ARCHITECTURE.md)
+- [Complete technical interview guide](docs/learning/interview-guide.md)
+- [Nontechnical overview](docs/learning/nontechnical-guide.md)
+- [Beginner distributed lab](docs/learning/phase2-lab.md)
+- [Kubernetes deployment](docs/kubernetes.md)
+- [CI/CD and rollback](docs/ci-cd.md)
+- [Windows troubleshooting](docs/troubleshooting.md)
