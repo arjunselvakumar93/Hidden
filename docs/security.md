@@ -36,7 +36,20 @@ Frontend critical findings concern Brotli and OpenSSL packages. Streaming findin
 
 Inference originally contained the same 53 Debian high findings as the API, eight high and one critical Python findings for MONAI and PyTorch. The fixed MONAI 1.6.1 release declares `torch>=2.8.0`; the PyTorch advisory lists 2.10.0 as fixed. The CPU framework, torchvision and MONAI are now pinned together at 2.10.0, 0.25.0 and 1.6.1. In a separate local environment the patched stack processed the same 19 reviewed frontal DICOM copies with zero failures and unchanged displayed score range (0.001373–0.644603). Synthetic container verification and a new scan are required before approving publication.
 
-The streaming image also pins the Flink 1.20.4 patch release, Postgres JDBC 42.7.15, Hadoop 3.4.3, CDC 3.7.0-1.20 and Iceberg 1.12.0 artifacts built for Flink 1.20. These address the reported bundled Java dependency advisories through upstream releases, including Hadoop's Avro update, while the history table retains Iceberg format version 2. Exact remaining findings require a repeat Trivy scan. The release workflow blocks fixable high and critical findings in all four images.
+The streaming image also pins the Flink 1.20.4 patch release, Postgres JDBC 42.7.15, Hadoop 3.4.3, CDC 3.7.0-1.20 and Iceberg 1.12.0 artifacts built for Flink 1.20. These address the reported bundled Java dependency advisories through upstream releases, including Hadoop's Avro update, while the history table retains Iceberg format version 2. The post-upgrade Trivy comparison below records the remaining findings. The release workflow blocks fixable high and critical findings in all four images.
+
+## January 1 post-upgrade scan
+
+The actual JSON reports from [run 53117770393](https://github.com/arjunselvakumar93/Hidden/actions/runs/53117770393), commit `bf808dc`, verify the coordinated framework and connector changes.
+
+| Application image | Initial high / critical | Latest high / critical | Findings with a fixed version listed |
+| --- | ---: | ---: | ---: |
+| API | 59 / 0 | 54 / 0 | 0 |
+| Frontend | 75 / 3 | 0 / 0 | 0 |
+| Streaming | 93 / 4 | 30 / 0 | 30 |
+| Inference | 61 / 1 | 54 / 0 | 0 |
+
+All six initial API Python findings and all nine earlier inference Python findings have been eliminated. The remaining API and inference findings are Debian packages with no fixed versions listed. Streaming has zero OS findings and 30 high Java package findings in three bundled artifacts: Hadoop client runtime 3.4.3 (13), Flink PostgreSQL CDC 3.7.0-1.20 (12) and Iceberg Flink runtime 1.12.0 (5). The latter two are the latest published artifacts targeting Flink 1.20 at the time of this check. Remaining advisories concern Jackson core/databind, JLine, Guava, Jetty and protobuf. Some Guava findings list only an Android fixed variant. The newer Hadoop 3.5.0 POM still lists JLine 3.9.0, Jetty 9.4.58 and Jackson 2.18.6, below versions listed for several reported fixes. Replacing individual shaded classes or untested cross-version dependencies risks breaking the verified connectors. These 30 fixable findings remain a release gate. The scanner remains enabled and reports all severities requested. The source report artifacts are attached to the linked run.
 
 ## Data handling
 

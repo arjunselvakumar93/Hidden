@@ -70,6 +70,15 @@ A third comparable run on January 1, [53116010237](https://github.com/arjunselva
 
 Observed speedup 0.806x and efficiency 40.31%. The repeated negative scaling, alongside the earlier positive scaling, is consistent with resource and scheduling variability in short shared-runner batches. Recovery again took 14 seconds for the Fluss tablet, 18 seconds for S3/Iceberg and 3 seconds for PostgreSQL projection. Actual CDC insert/update observations were 4092.33/352.10 ms.
 
+A fourth experiment, [run 53117770393](https://github.com/arjunselvakumar93/Hidden/actions/runs/53117770393), used the patched PyTorch and streaming runtime. The fixture count, CPU workers and Kafka partition setup were retained; dependency versions changed, so compare within this run. Both batches had twelve successes and zero failures.
+
+| CPU workers | Wall time | Images/s | Inference p50/p95/p99 (ms) | Pipeline p50/p95/p99 (ms) | Observed worker memory |
+| ---: | ---: | ---: | --- | --- | --- |
+| 1 | 1.302 s | 9.218 | 35.63 / 72.75 / 86.39 | 340.5 / 537.5 / 585.9 | 333.7 MiB |
+| 2 | 1.659 s | 7.235 | 31.76 / 171.53 / 219.52 | 978.5 / 1080.8 / 1091.36 | 334.0 + 340.3 MiB |
+
+Observed speedup 0.785x and efficiency 39.24%. The patched Compose runtime recovered Fluss in 14 s, S3/Iceberg in 9 s and PostgreSQL in 3 s. CDC insert/update observations were 4098.00/717.25 ms.
+
 | Experiment | Recovery duration | Consistency |
 | --- | ---: | --- |
 | Native CPU inference worker restart | 11.912 s | 19 complete, no missing unique results |

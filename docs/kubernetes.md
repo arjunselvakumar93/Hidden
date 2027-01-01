@@ -48,7 +48,7 @@ Enable the optional React workload using `--set frontend.enabled=true`; it proxi
 
 ## Full-stack development deployment
 
-The full profile uses the same pinned Flink 1.20.1 and Fluss 0.8.0 connectors as Linux Compose. After the isolated cluster, Strimzi and Flink Operator are running, create the `hidden-object-store` Secret in `hidden-data` (AWS access key, secret key and optional bucket list) using local test values. Create a separate `hidden-iceberg-read` Secret in `hidden-app` with read access to the private historical object bucket. Then apply:
+The full profile uses the same pinned Flink 1.20-series runtime and Fluss 0.8.0 connector as Linux Compose. The earlier Flink 1.20.1 profile was runtime verified. The security follow-up image pins Flink 1.20.4 and Iceberg 1.12.0, runtime verified in run 53117770393. After the isolated cluster, Strimzi and Flink Operator are running, create the `hidden-object-store` Secret in `hidden-data` (AWS access key, secret key and optional bucket list) using local test values. Create a separate `hidden-iceberg-read` Secret in `hidden-app` with read access to the private historical object bucket. Then apply:
 
 ```powershell
 kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/full-lakehouse.yaml

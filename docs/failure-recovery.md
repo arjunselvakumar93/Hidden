@@ -41,3 +41,5 @@ The full Kubernetes job passed in [run 53116010237](https://github.com/arjunselv
 | API rolling update | 11 s | Nine studies and results visible via frontend proxy |
 
 The final history query returned nine unique results, six archived objects passed checksum verification, Kafka reported nine correlations at each lifecycle stage, and Fluss returned 36 unique log events. No missing results or failed inference were observed. This is single-node development recovery evidence.
+
+The upgraded streaming and inference images repeated the full experiment successfully in [run 53117770393](https://github.com/arjunselvakumar93/Hidden/actions/runs/53117770393), measuring 45 seconds for storage replacement and verified archive/history, 6 seconds for inference worker replacement and 11 seconds for API rolling update, with nine unique completed results.

@@ -53,7 +53,7 @@ def verify():
         }
         publish(producer, SOURCE, marker, json.dumps(event))
 
-    def read(timeout, expect_initial):
+    def read(timeout, target):
         found = {TUMBLING: [], SLIDING: []}
         end = time.monotonic() + timeout
         while time.monotonic() < end:
@@ -61,13 +61,11 @@ def verify():
             if record is None or record.error() or not record.value():
                 continue
             data = json.loads(record.value())
-            if data.get("event_type") == marker:
+            if target != marker and data.get("event_type") == marker:
+                raise AssertionError("late event modified a closed window")
+            if data.get("event_type") == target:
                 found[record.topic()].append(data["events"])
-            if (
-                expect_initial
-                and len(found[TUMBLING]) >= 1
-                and len(found[SLIDING]) >= 2
-            ):
+            if len(found[TUMBLING]) >= 1 and len(found[SLIDING]) >= 2:
                 return found
         return found
 
@@ -77,13 +75,14 @@ def verify():
         for seconds in (10, 20, 15):
             send(seconds, marker)
         send(150, "watermark-marker")
-        initial = read(60, True)
+        initial = read(60, marker)
         assert initial == {TUMBLING: [3], SLIDING: [3, 3]}, initial
         send(12, marker)
-        send(240, "watermark-marker")
-        assert read(8, False) == {TUMBLING: [], SLIDING: []}, (
-            "late event modified a closed window"
-        )
+        barrier = f"{marker}-barrier"
+        send(200, barrier)
+        send(330, "watermark-marker")
+        # Both outputs must process past the late input and close a later window.
+        assert read(60, barrier) == {TUMBLING: [1], SLIDING: [1, 1]}
         return {
             "within_watermark_events": 3,
             "tumbling_count": 3,
