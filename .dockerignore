@@ -3,6 +3,7 @@
 .uv-cache
 frontend/node_modules
 frontend/dist
+frontend/dist-recorded
 models
 data
 **/*.dcm
