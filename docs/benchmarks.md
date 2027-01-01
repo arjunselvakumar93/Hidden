@@ -48,6 +48,8 @@ Synchronous Kafka tests had one outstanding event at a time and zero missing/dup
 
 ## Recovery and processing evidence
 
+The January 1 patched model-runtime repeat used the same 19 reviewed medical copies, the same checksummed DenseNet and preprocessing, and the same laptop. With Python 3.12, PyTorch 2.10.0+cpu, torchvision 0.25.0+cpu and MONAI 1.6.1, all 19 succeeded. Forward-pass p50/p95/p99 were 163.64/216.75/274.70 ms and throughput was 5.753 images/s. The displayed score range stayed 0.001373–0.644603. Earlier real-image results remain recorded for comparison; this does not establish a general performance improvement.
+
 ### Phase 3 repeat scaling measurement
 
 The equal 12-image batches in [run 52584092264](https://github.com/arjunselvakumar93/Hidden/actions/runs/52584092264) both completed without failures. The same test also recovered the nine prior results, then verified 33 unique historical rows and the earlier nine-row snapshot (8762983178907407089).

@@ -2,7 +2,7 @@ FROM python:3.11-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a
 WORKDIR /app
 COPY requirements.txt .
 COPY ml/requirements.txt ml/requirements.txt
-RUN pip install --no-cache-dir --upgrade pip==26.3.1 setuptools==84.2.1 wheel==0.48.0 && pip install --no-cache-dir -r requirements.txt && pip install --no-cache-dir torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cpu && pip install --no-cache-dir -r ml/requirements.txt
+RUN pip install --no-cache-dir --upgrade pip==26.3.1 setuptools==84.2.1 wheel==0.48.0 && pip install --no-cache-dir -r requirements.txt && pip install --no-cache-dir torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cpu && pip install --no-cache-dir -r ml/requirements.txt
 # Packaging is complete. Omit the unused runtime installer and its obsolete vendored code.
 RUN python -m pip uninstall -y pip && rm -f /usr/local/lib/python3.11/ensurepip/_bundled/setuptools-70.3.0-py3-none-any.whl
 COPY services services

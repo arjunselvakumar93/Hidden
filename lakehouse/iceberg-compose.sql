@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS hidden_history.hidden.events (
  score DOUBLE,
  duration_ms DOUBLE,
  event_date DATE
-) PARTITIONED BY (event_date);
+) PARTITIONED BY (event_date) WITH ('format-version'='2');
 CREATE TABLE result_events (
  event_id STRING, correlation_id STRING, study_id STRING, event_type STRING,
  event_time TIMESTAMP_LTZ(3), model_version STRING, score DOUBLE, duration_ms DOUBLE,
