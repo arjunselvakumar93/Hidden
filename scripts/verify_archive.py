@@ -17,7 +17,13 @@ def verify(bootstrap: str, endpoint: str, bucket: str, allow_unarchived: bool = 
         "s3",
         endpoint_url=endpoint,
         region_name="us-east-1",
-        config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+        config=Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+            connect_timeout=3,
+            read_timeout=15,
+            retries={"total_max_attempts": 2, "mode": "standard"},
+        ),
     )
     consumer = Consumer(
         {

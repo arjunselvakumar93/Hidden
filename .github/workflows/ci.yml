@@ -588,6 +588,7 @@ jobs:
           grep -E '\|[[:space:]]*6[[:space:]]*\|[[:space:]]*6[[:space:]]*\|' /tmp/kind-history-read.log
           kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; r=httpx.get('http://127.0.0.1:8000/api/history/storage').json(); print(r); assert any(t['records']==6 and t['snapshot_count']>0 for t in r['tables'])"
       - name: Check full-stack recovery and unique correlation consistency
+        id: full_recovery
         timeout-minutes: 7
         run: |
           set -euo pipefail
@@ -608,7 +609,11 @@ jobs:
             sleep 2
           done
           kubectl --context kind-hidden-dev -n hidden-data wait --for=condition=Ready pod/object-store-0 --timeout=180s
-          archive_audit | jq -e '.verified_objects==3'
+          for i in {1..5}; do
+            if archive_audit | jq -e '.verified_objects==3'; then break; fi
+            if [ "$i" = 5 ]; then exit 1; fi
+            sleep 3
+          done
           history_read 6
           echo "Kind S3 pod replacement to verified archive and historical read seconds: $(($(date +%s)-started))"
           started=$(date +%s)
@@ -643,6 +648,7 @@ jobs:
           echo "Kind API rolling update seconds: $(($(date +%s)-started))"
           kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-frontend -- wget -qO- http://127.0.0.1:8080/api/overview | jq -e '.studies==9 and .completed==9 and .failed==0'
       - name: Deploy Kubernetes monitoring and verify real metrics
+        if: ${{ !cancelled() && steps.full_deployment.conclusion == 'success' }}
         timeout-minutes: 6
         run: |
           set -euo pipefail
@@ -663,7 +669,9 @@ jobs:
             if curl -fsS -G http://127.0.0.1:19090/api/v1/query --data-urlencode 'query=kube_pod_status_ready{namespace="hidden-app"}' | jq -e '.data.result|length>0'; then break; fi
             sleep 3
           done
-          kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; r=httpx.get('http://127.0.0.1:8000/api/history/storage').json(); assert any(t['records']==9 for t in r['tables'])"
+          if [ '${{ steps.full_recovery.conclusion }}' = success ]; then
+            kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; r=httpx.get('http://127.0.0.1:8000/api/history/storage').json(); assert any(t['records']==9 for t in r['tables'])"
+          fi
           for query in 'kube_pod_status_ready{namespace="hidden-app"}' 'container_memory_working_set_bytes{namespace="hidden-app"}' 'container_cpu_usage_seconds_total{namespace="hidden-app"}' 'hidden_flink_taskmanagers' 'hidden_flink_checkpoints_completed' 'hidden_kafka_consumer_lag' 'hidden_kafka_topic_end_offset{topic="pipeline.fluss.audit"}' 'hidden_inference_requests_total' 'hidden_inference_duration_seconds_count' 'hidden_inference_results_total{status="inference.failed"}' 'hidden_projection_events' 'hidden_iceberg_catalog_tables' 'hidden_iceberg_snapshot_count' 'hidden_api_requests_total'; do
             for i in {1..20}; do
               if curl -fsS -G http://127.0.0.1:19090/api/v1/query --data-urlencode "query=$query" | jq -e '.data.result|length>0'; then break; fi

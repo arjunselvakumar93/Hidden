@@ -21,11 +21,9 @@ spec:
       containers:
         - name: seaweedfs
           image: chrislusf/seaweedfs:4.27
-          args: ["mini", "-dir=/data", "-ip=$(POD_IP)", "-ip.bind=0.0.0.0", "-s3.port=8333", "-webdav=false", "-admin.ui=false", "-master.telemetry=false", "-s3.port.iceberg=0"]
-          env:
-            - name: POD_IP
-              valueFrom:
-                fieldRef: {fieldPath: status.podIP}
+          # Mini's master, filer and volume server share a process and network namespace.
+          # A stable loopback advertisement survives pod IP changes; only S3 is served by Kubernetes.
+          args: ["mini", "-dir=/data", "-ip=127.0.0.1", "-ip.bind=0.0.0.0", "-s3.port=8333", "-webdav=false", "-admin.ui=false", "-master.telemetry=false", "-s3.port.iceberg=0"]
           envFrom:
             - secretRef: {name: hidden-object-store}
           ports: [{name: s3, containerPort: 8333}]
