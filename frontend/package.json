@@ -7,6 +7,7 @@
                     "dev":  "vite",
                     "build":  "tsc --noEmit \u0026\u0026 vite build",
                     "test":  "tsc --noEmit",
+                    "build:recorded": "tsc --noEmit && vite build --mode recorded --outDir dist-recorded",
                     "test:e2e":  "playwright test"
                 },
     "dependencies":  {

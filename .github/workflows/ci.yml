@@ -466,6 +466,56 @@ jobs:
         run: |
           python -m scripts.demo stop --project hidden-demo-light
           python -m scripts.demo stop --project hidden-demo-full
+  presentation:
+    needs: routing
+    if: needs.routing.outputs.verify == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install CPU presentation dependencies
+        run: |
+          pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-presentation.txt
+          python -m services.presentation_worker --prepare-model --model-dir models/xrv
+      - name: Build both dashboard variants
+        run: |
+          npm --prefix frontend ci
+          npm --prefix frontend run build
+          npm --prefix frontend run build:recorded
+      - name: Measure real local CPU inference and repeated processing
+        run: |
+          mkdir -p artifacts
+          python -m scripts.benchmark_presentation --synthetic-only --frontend-dir frontend/dist --output artifacts/presentation-benchmark-ci.json
+      - name: Verify local and recorded dashboard browser interactions
+        run: |
+          set -euo pipefail
+          python -m services.presentation --port 8765 --data-dir data/presentation-browser --frontend-dir frontend/dist >/tmp/presentation-server.log 2>&1 &
+          python -m http.server 8770 --bind 127.0.0.1 --directory frontend/dist-recorded >/tmp/recorded-server.log 2>&1 &
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:8765/health && curl -fsS http://127.0.0.1:8770/ >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8765/health
+          cd frontend
+          npx playwright install chromium --with-deps
+          HIDDEN_REQUIRE_RASTER=1 npx playwright test --config playwright.presentation.config.ts
+      - if: failure()
+        run: cat /tmp/presentation-server.log /tmp/recorded-server.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: presentation-benchmark-synthetic
+          path: artifacts/presentation-benchmark-ci.json
+          retention-days: 7
   kubernetes-smoke:
     needs: routing
     if: needs.routing.outputs.verify == 'true'

@@ -35,6 +35,10 @@ Kafka carries references rather than image payloads. Flink validates metadata, d
 
 **Stack:** Python/FastAPI, React/TypeScript, PostgreSQL and CDC, Orthanc, Kafka 3.9, Flink 1.20, Fluss 0.8, Iceberg, SeaweedFS, PyTorch CPU, MONAI, TorchXRayVision, Docker Compose, Kubernetes, Strimzi, Flink Kubernetes Operator, Helm, GitHub Actions, Prometheus, Grafana and Trivy.
 
+## Windows presentation mode without Docker
+
+Use the [local presentation guide](docs/presentation.md) to run genuine CPU inference on Windows with the shared dashboard, SQLite history, explicitly simulated distributed stages and recorded CI evidence. Double-click `Setup-Hidden.bat` once, then `Start-Hidden.bat`. A separate sanitized static build supports GitHub Pages.
+
 ## Quick start
 
 Requires a Linux Docker engine with Compose v2, Python 3.11+ and adequate free memory. For Windows use PowerShell with Docker Desktop's working WSL2 backend. Clone the repository and enter it.

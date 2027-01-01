@@ -226,6 +226,7 @@ __marimo__/
 .uv-cache/
 node_modules/
 frontend/dist/
+frontend/dist-recorded/
 data/
 models/
 *.dcm
