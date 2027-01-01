@@ -2,7 +2,7 @@
 
 Sanitized package findings from Trivy image reports in [run 53119293537](https://github.com/arjunselvakumar93/Hidden/actions/runs/53119293537), commit `9224012`. The reports contain zero critical findings. The API and inference Debian package findings are identical and shown once. Frontend has zero high or critical findings. This list preserves the scanner-reported installed and fixed versions; it does not assert exploitability or successful remediation.
 
-## Streaming image ? 30 high findings
+## Streaming image - 30 high findings
 
 | Advisory | Package | Installed | Fixed versions listed | Bundled artifact |
 | --- | --- | --- | --- | --- |
@@ -37,7 +37,7 @@ Sanitized package findings from Trivy image reports in [run 53119293537](https:/
 | CVE-2026-91777 | com.fasterxml.jackson.core:jackson-databind | 2.13.2 | 2.21.7, 2.18.11, 2.22.3 | flink-sql-connector-postgres-cdc-3.7.0-1.20.jar |
 | CVE-2026-91777 | com.fasterxml.jackson.core:jackson-databind | 2.22.2 | 2.21.7, 2.18.11, 2.22.3 | iceberg-flink-runtime-1.20-1.12.0.jar |
 
-## API and inference images ? 54 high findings per image
+## API and inference images - 54 high findings per image
 
 | Advisory | Package | Installed | Scanner status | Fixed version |
 | --- | --- | --- | --- | --- |

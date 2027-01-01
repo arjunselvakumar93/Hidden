@@ -65,3 +65,13 @@ The follow-up [run 53119293537](https://github.com/arjunselvakumar93/Hidden/acti
 The laptop profile binds development service ports to loopback. The Kubernetes deployment uses private ClusterIP Services and optional namespace ingress policies; the default kind CNI does not establish network-policy enforcement. The Flink operator validation webhook is disabled for isolated CI only; shared deployments require the supported cert-manager-backed webhook, TLS, a suitable CNI and proper access policy. Kubernetes monitoring uses dedicated service accounts with scoped read permissions and isolated node metrics proxy access. Further production security and multi-node availability work remains open.
 
 The GitHub release environment is restricted to `main` and requires the repository owner to approve manual publishing. The workflow records versioned image digests, rejects existing version tags when detected by the registry, and scans fixable high/critical vulnerabilities before pushing. No release has been dispatched. The feature branch and draft PR remain unmerged.
+
+## Phase 4 security investigation
+
+The January 1 upstream Maven metadata check confirms the most recent published artifacts targeting Flink 1.20 are CDC `3.7.0-1.20` and Iceberg `1.12.0`. Hadoop publishes `3.5.0`; its project POM upgrades Jackson to 2.18.6, Avro to 1.11.5 and Jetty to 9.4.58 while retaining JLine 3.9.0. Some scanner-fixed versions remain newer. The candidate updates Hadoop client API and runtime together, preserving the Flink 1.20, Iceberg and CDC connector versions. The existing Compose, kind and demo tests will determine compatibility and Trivy will quantify the findings. No individual shaded classes are replaced. Guava advisories list an Android fixed variant; substituting that artifact into a JRE bundle needs upstream compatibility evidence.
+
+- [CDC Maven metadata](https://repo.maven.apache.org/maven2/org/apache/flink/flink-sql-connector-postgres-cdc/maven-metadata.xml)
+- [Iceberg Flink 1.20 metadata](https://repo.maven.apache.org/maven2/org/apache/iceberg/iceberg-flink-runtime-1.20/maven-metadata.xml)
+- [Hadoop 3.5.0 dependency POM](https://repo.maven.apache.org/maven2/org/apache/hadoop/hadoop-project/3.5.0/hadoop-project-3.5.0.pom)
+
+The official Python 3.11 slim and slim-trixie tags had the same digest as the existing pinned image. The supported slim-bookworm variant has a different digest. The new CI comparison scans both base variants as a separate advisory experiment; moving to an older distribution must be justified by vulnerability and local CPU wheel compatibility evidence. An Alpine migration is unsuitable without additional musl-compatible model-runtime validation. The release scanner and gate remain in place.

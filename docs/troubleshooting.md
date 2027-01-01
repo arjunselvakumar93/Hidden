@@ -32,3 +32,7 @@ wsl --list --verbose
 ```
 
 Run the official Docker Desktop Windows installer repair/update, enable the WSL 2 engine, and check `docker context ls`, `docker context use desktop-linux` (when that context exists), and `docker version`. The Server section must report Linux. Do not reset Docker Desktop storage or remove existing volumes. See the [official WSL](https://learn.microsoft.com/windows/wsl/install) and [Docker WSL 2](https://docs.docker.com/desktop/features/wsl/) instructions.
+
+## Phase 4 host check
+
+The read-only January 1 host diagnosis found WSL answering its legacy usage interface rather than returning a functional distribution status, Docker was unavailable on PATH, and free physical memory was about 0.76 GiB. Continue using the Linux GitHub Actions runner for heavyweight experiments. The administrator instructions above remain the manual repair path. No WSL reset, volume deletion or system-security change was performed.
