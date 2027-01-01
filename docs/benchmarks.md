@@ -61,6 +61,15 @@ The equal 12-image batches in [run 52584092264](https://github.com/arjunselvakum
 
 The repeat yielded 0.719x speedup and 35.96% scaling efficiency, in contrast to the earlier measured 1.616x and 80.79%. These small batches on shared runners demonstrate distributed processing and substantial run-to-run variance. Higher worker count alone does not establish a throughput improvement. Sustained repetitions on dedicated resources are needed for a reliable capacity estimate.
 
+A third comparable run on January 1, [53116010237](https://github.com/arjunselvakumar93/Hidden/actions/runs/53116010237), repeated the same fixture count, CPU model, topic partition count and hosted runner profile. Both 12-image batches completed without failures.
+
+| CPU workers | Wall time | Images/s | Inference p50/p95/p99 (ms) | Pipeline p50/p95/p99 (ms) | Observed worker memory |
+| ---: | ---: | ---: | --- | --- | --- |
+| 1 | 3.295 s | 3.642 | 66.27 / 102.27 / 106.16 | 620.0 / 1450.8 / 2006.96 | 316.7 MiB |
+| 2 | 4.087 s | 2.936 | 56.55 / 241.79 / 297.04 | 1086.0 / 1976.45 / 2698.49 | 317.0 + 318.1 MiB |
+
+Observed speedup 0.806x and efficiency 40.31%. The repeated negative scaling, alongside the earlier positive scaling, is consistent with resource and scheduling variability in short shared-runner batches. Recovery again took 14 seconds for the Fluss tablet, 18 seconds for S3/Iceberg and 3 seconds for PostgreSQL projection. Actual CDC insert/update observations were 4092.33/352.10 ms.
+
 | Experiment | Recovery duration | Consistency |
 | --- | ---: | --- |
 | Native CPU inference worker restart | 11.912 s | 19 complete, no missing unique results |

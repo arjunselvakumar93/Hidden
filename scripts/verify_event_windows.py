@@ -45,9 +45,9 @@ def verify():
         event = {
             "event_id": str(uuid4()),
             "event_type": event_type,
-            "event_time": (base + timedelta(seconds=seconds)).strftime(
-                "%Y-%m-%dT%H:%M:%SZ"
-            ),
+            "event_time": None
+            if seconds is None
+            else (base + timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "received_at": base.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "duration_ms": None,
         }
@@ -73,6 +73,7 @@ def verify():
 
     consumer.subscribe([TUMBLING, SLIDING])
     try:
+        send(None, marker)
         for seconds in (10, 20, 15):
             send(seconds, marker)
         send(150, "watermark-marker")

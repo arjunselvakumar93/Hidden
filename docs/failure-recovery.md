@@ -29,3 +29,15 @@ Native API restart recovered in 1.881 seconds, unchanged 19 studies and 19 resul
 | PostgreSQL restart | 9 / 9 API studies and successful results | API read recovered in 2 seconds |
 
 All were synthetic-only isolated GitHub Actions experiments; no medical images or historical results were uploaded. Results show idempotent terminal projection and recovery, with at-least-once delivery. See runs 52505817857 and 52521398712 in `VALIDATION.md`.
+
+## January 1 full kind recovery
+
+The full Kubernetes job passed in [run 53116010237](https://github.com/arjunselvakumar93/Hidden/actions/runs/53116010237).
+
+| Experiment | Measured time | Consistency |
+| --- | ---: | --- |
+| SeaweedFS pod replacement | 47 s | Same PVC, three archive object checksums and six historical results verified |
+| CPU inference worker pod replacement | 6 s | Two ready replicas, three subsequent new studies completed, nine total |
+| API rolling update | 11 s | Nine studies and results visible via frontend proxy |
+
+The final history query returned nine unique results, six archived objects passed checksum verification, Kafka reported nine correlations at each lifecycle stage, and Fluss returned 36 unique log events. No missing results or failed inference were observed. This is single-node development recovery evidence.

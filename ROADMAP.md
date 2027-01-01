@@ -11,9 +11,9 @@
 | Iceberg historical storage and time travel | Runtime verified | Native 19 unique rows, Linux 33 rows after two batches, nine-row earlier snapshot read. Kind checkpoint and six unique historical rows plus API storage metadata verified. |
 | PostgreSQL event projection and FastAPI | Runtime verified | Native 19, Linux Compose recovery with nine, six synthetic in kind. Native storage API reports actual Iceberg metadata. |
 | React UI and browser tests | Runtime verified | All six local views against 19 real study projections, including outage handling and actual historical snapshot data. |
-| Prometheus and Grafana | Runtime verified | Linux Compose genuine source metrics and eight dashboards. Native degraded/unavailable infrastructure explicitly reported. Full Kubernetes metrics require final CI confirmation. |
+| Prometheus and Grafana | Runtime verified | Linux Compose and full kind genuine metrics; all eight dashboards had numeric panels in run 53116010237. |
 | Kubernetes smoke profile | Runtime verified | Real Strimzi Kafka, Flink Operator and SQL, PVCs, API/React pod recovery and two ready API replicas. |
-| Full-stack Kubernetes profile | Partially verified | All intended data, streaming and inference workloads scheduled; six synthetic studies completed, three archived, Fluss and Iceberg readbacks verified. Extended recovery and monitoring verification in progress. |
+| Full-stack Kubernetes profile | Runtime verified | Run 53116010237 scheduled the full stack, verified nine synthetic results, six archived objects, Fluss/Iceberg readbacks, storage and worker replacement, API rolling update, eight Grafana dashboards and six browser views. Security dependency updates require a repeat. |
 | Native Windows full runtime | Blocked | WSL/Docker Linux daemon unavailable; native Fluss debug CRT dependency and native Kafka/Flink failures. See troubleshooting. |
 | CI/CD | Partially verified | Multiple real Linux CI runs succeeded; draft feature PR currently under final verification and owner-approved main-only release environment configured. Registry publishing not dispatched. |
 | Application security | Partially verified | Secret scan passed, API Python high findings reduced from six to zero. Debian, Alpine, Ubuntu, Java and inference framework findings remain. |
