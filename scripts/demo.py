@@ -170,8 +170,9 @@ class Demo:
         for bucket in ("hidden-imaging", "hidden-history"):
             if bucket not in existing_buckets:
                 archive.create_bucket(Bucket=bucket)
+        (ROOT / "models").mkdir(exist_ok=True)
+        self.compose("up", "-d", "--build", "inference")
         if self.full:
-            (ROOT / "models").mkdir(exist_ok=True)
             self.compose("build", "sql-gateway")
             self.compose("up", "-d", "zookeeper", "coordinator-server", "tablet-server")
             # Fluss starts asynchronously; retry the submission only when no job was accepted.
@@ -189,7 +190,6 @@ class Demo:
                 "up",
                 "-d",
                 "--build",
-                "inference",
                 "metrics-exporter",
                 "prometheus",
                 "grafana",
@@ -244,13 +244,13 @@ class Demo:
             ),
         )
         self.module("scripts.verify_archive")
+        wait_for(
+            "real CPU inference",
+            lambda: get(API + "/api/overview")["completed"] == expected
+            and get(API + "/api/overview")["failed"] == 0,
+            360,
+        )
         if self.full:
-            wait_for(
-                "real CPU inference",
-                lambda: get(API + "/api/overview")["completed"] == expected
-                and get(API + "/api/overview")["failed"] == 0,
-                360,
-            )
             correlation = get(API + "/api/studies?limit=1")[0]["payload"][
                 "correlation_id"
             ]

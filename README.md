@@ -1,4 +1,4 @@
-﻿# Hidden
+# Hidden
 
 [![Verify](https://github.com/arjunselvakumar93/Hidden/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/arjunselvakumar93/Hidden/actions/workflows/ci.yml)
 
@@ -47,7 +47,7 @@ python -m venv .venv
 .venv/Scripts/python -m scripts.demo stop --project hidden-demo-light
 ```
 
-Linux uses `.venv/bin/python` in place of `.venv/Scripts/python`. The lightweight profile exercises ingestion, archive checksums, Kafka and real Flink requests with three synthetic images, and omits the model and lakehouse services to conserve memory. For real CPU inference, Fluss/Iceberg and monitoring, use `--profile full --project hidden-demo-full` with the same commands and the documented model-cache prerequisite. Use a fresh demo project name for each stopped environment because named volumes are retained. The [run profiles guide](docs/run-profiles.md) has exact cross-platform commands, health/recovery steps, expected outputs, private service URLs and full kind Kubernetes instructions.
+Linux uses `.venv/bin/python` in place of `.venv/Scripts/python`. The lightweight profile exercises ingestion, archive checksums, Kafka, real Flink requests and a single CPU model worker with three synthetic images, and omits the lakehouse and monitoring services to conserve memory. For Fluss/Iceberg and monitoring, use `--profile full --project hidden-demo-full` with the same commands and the documented model-cache prerequisite. Use a fresh demo project name for each stopped environment because named volumes are retained. The [run profiles guide](docs/run-profiles.md) has exact cross-platform commands, health/recovery steps, expected outputs, private service URLs and full kind Kubernetes instructions.
 
 Open [React](http://127.0.0.1:8080), [FastAPI OpenAPI](http://127.0.0.1:8000/docs), [Flink](http://127.0.0.1:8081) and [Orthanc](http://127.0.0.1:8042). Full Compose also exposes [Prometheus](http://127.0.0.1:9090) and [Grafana](http://127.0.0.1:3000). A constrained Windows laptop can use synthetic-only CI while its Docker/WSL environment is repaired.
 

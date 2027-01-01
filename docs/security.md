@@ -75,3 +75,16 @@ The January 1 upstream Maven metadata check confirms the most recent published a
 - [Hadoop 3.5.0 dependency POM](https://repo.maven.apache.org/maven2/org/apache/hadoop/hadoop-project/3.5.0/hadoop-project-3.5.0.pom)
 
 The official Python 3.11 slim and slim-trixie tags had the same digest as the existing pinned image. The supported slim-bookworm variant has a different digest. The new CI comparison scans both base variants as a separate advisory experiment; moving to an older distribution must be justified by vulnerability and local CPU wheel compatibility evidence. An Alpine migration is unsuitable without additional musl-compatible model-runtime validation. The release scanner and gate remain in place.
+
+### Observed Phase 4 outcome
+
+[Candidate run 53125024098](https://github.com/arjunselvakumar93/Hidden/actions/runs/53125024098) passed all seven CI jobs, including the full Compose and Kubernetes stacks and both demo profiles. Hadoop 3.5.0 resolved CVE-2025-52999 in the Hadoop Jackson-core 2.12.7 component, but introduced CVE-2026-68497 (Jackson-databind 2.18.6) and CVE-2026-89407 (Jackson-core 2.18.6). Comparing advisory, package and bundled-artifact identities found 29 unchanged, one resolved and two new findings. Streaming rose from 30 to 31 high, zero critical. For the release branch we retained 3.4.3 rather than accepting a net security regression. No individual bundles were manipulated. Both candidate and retained versions are documented with actual test evidence; the final repeat explicitly tests TaskManager checkpoint restoration with retained history.
+
+| Image | Merged baseline high / critical | Hadoop 3.5 candidate high / critical | Retained target |
+| --- | ---: | ---: | --- |
+| API | 54 / 0 | 54 / 0 | Pinned Trixie |
+| Frontend | 0 / 0 | 0 / 0 | Unchanged |
+| Streaming | 30 / 0 | 31 / 0 | Hadoop 3.4.3 |
+| Inference | 54 / 0 | 54 / 0 | Pinned Trixie |
+
+The same run scanned the official Python Debian base variants before application installation. Trixie had 56 high and zero critical, with two fixable packaging findings; Bookworm had 90 high and two critical, with two fixable findings. The API/inference build removes obsolete packaging installer code and measured 54 high, zero critical. Retain the current Trixie digest. Changing to Bookworm would worsen the measured baseline. See `python-base-variant-reports` and `other-container-vulnerability-reports` on the linked run. The 30 remaining fixable Java high findings require upstream compatible release updates; the release gate remains blocked.

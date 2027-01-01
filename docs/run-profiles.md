@@ -1,4 +1,4 @@
-﻿# Run Hidden
+# Run Hidden
 
 These profiles use the existing research pipeline and generated DICOM fixtures. Start with a working Linux Docker engine and Compose v2. The Windows host needs a functioning WSL2-backed Docker Desktop. The lightweight profile needs roughly 8 GiB available to Docker and the host, depending on other processes. The full profile is intended for a resourced Linux host (the CI runner has about 16 GiB and four CPU cores); avoid running it alongside the native JVM stack on a constrained laptop.
 
@@ -32,7 +32,7 @@ The Server section of `docker version` must show Linux. See [Windows troubleshoo
 
 ## Lightweight demonstration
 
-This launches Kafka, PostgreSQL, Orthanc, Flink, the S3 archive, FastAPI, materializer and React. It exercises genuine ingestion, SHA-256 archival, Kafka events, Flink deduplication and request generation, with three synthetic images per batch. Inference, Fluss, Iceberg and monitoring are omitted to conserve memory. No mock inference results are generated. The completed count stays zero while the request count grows.
+This launches Kafka, PostgreSQL, Orthanc, Flink, the S3 archive, FastAPI, materializer, one CPU inference worker and React. It exercises genuine ingestion, SHA-256 archival, Kafka events, Flink deduplication and real inference with three synthetic images per batch. Fluss, Iceberg and monitoring are omitted to conserve memory. No mock inference results are generated. The first run downloads the checksummed public model; the project-local models directory must be writable by UID 10001 (on Linux, mkdir -p models and sudo chown 10001:10001 models as described below).
 
 PowerShell:
 
@@ -53,11 +53,11 @@ Linux uses `.venv/bin/python` in the same commands:
 .venv/bin/python -m scripts.demo stop --project hidden-demo-light
 ```
 
-The final overview of an empty project after one batch should show `studies: 3`, `completed: 0`, `failed: 0`; `inference.requested` should have three events even though six received records were sent by replay. The archive audit verifies three objects. The PostgreSQL restart checks the retained projection. The UI accurately displays absent optional service metrics.
+The final overview of an empty project after one batch should show `studies: 3`, `completed: 3`, `failed: 0`; `inference.requested` should have three events even though six received records were sent by replay. The archive audit verifies three objects. The PostgreSQL restart checks the retained projection. The UI accurately displays absent optional service metrics.
 
 ## Full Docker Compose
 
-The full profile adds actual CPU inference using the checksummed XRV DenseNet, Fluss, Iceberg, SQL Gateway, Prometheus and Grafana. The first launch builds images and downloads the cached public model weights. Allow several minutes for startup and checkpointing. Linux container worker UID 10001 needs write access to the project-local `models` directory. On Linux, create it with `mkdir -p models` and, on this dedicated folder only, `sudo chown 10001:10001 models`. Docker Desktop normally supplies compatible bind-mount access; verify the worker can write the folder. The host model cache and DICOM files are ignored by Git.
+The full profile retains actual CPU inference using the checksummed XRV DenseNet and adds Fluss, Iceberg, SQL Gateway, Prometheus and Grafana. The first launch builds images and downloads the cached public model weights. Allow several minutes for startup and checkpointing. Linux container worker UID 10001 needs write access to the project-local `models` directory. On Linux, create it with `mkdir -p models` and, on this dedicated folder only, `sudo chown 10001:10001 models`. Docker Desktop normally supplies compatible bind-mount access; verify the worker can write the folder. The host model cache and DICOM files are ignored by Git.
 
 PowerShell:
 

@@ -294,6 +294,36 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8000/api/overview | jq -e '.studies==9 and .completed==9 and .failed==0'
           echo "PostgreSQL restart to successful projection read seconds: $(($(date +%s)-started))"
+      - name: Verify Flink checkpoint restoration and retained history
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          job_ids=()
+          for log in /tmp/flink-submit.log /tmp/fluss-submit.log /tmp/iceberg-submit.log; do
+            job_ids+=("$(grep -oE '[a-f0-9]{32}' "$log" | tail -1)")
+          done
+          for job in "${job_ids[@]}"; do
+            for i in {1..30}; do
+              if curl -fsS "http://127.0.0.1:8081/jobs/$job/checkpoints" | jq -e '.counts.completed>0'; then break; fi
+              sleep 2
+            done
+            curl -fsS "http://127.0.0.1:8081/jobs/$job/checkpoints" | jq -e '.counts.completed>0'
+          done
+          started=$(date +%s)
+          docker compose restart taskmanager
+          for job in "${job_ids[@]}"; do
+            for i in {1..60}; do
+              if curl -fsS "http://127.0.0.1:8081/jobs/$job" | jq -e '.state=="RUNNING"' && curl -fsS "http://127.0.0.1:8081/jobs/$job/checkpoints" | jq -e '.counts.restored>0'; then break; fi
+              sleep 2
+            done
+            curl -fsS "http://127.0.0.1:8081/jobs/$job" | jq -e '.state=="RUNNING"'
+            curl -fsS "http://127.0.0.1:8081/jobs/$job/checkpoints" | jq -e '.counts.restored>0'
+            curl -fsS "http://127.0.0.1:8081/jobs/$job/checkpoints" | jq '{counts,restored:.latest.restored}'
+          done
+          echo "TaskManager restart and all three checkpoint restorations seconds: $(($(date +%s)-started))"
+          timeout 45s docker compose exec -T jobmanager /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=jobmanager -f /tmp/iceberg-query.sql | tee /tmp/iceberg-after-flink-restart.log
+          grep -E '\|[[:space:]]*9[[:space:]]*\|[[:space:]]*9[[:space:]]*\|' /tmp/iceberg-after-flink-restart.log
+          curl -fsS http://127.0.0.1:8000/api/overview | jq -e '.studies==9 and .completed==9 and .failed==0'
       - name: Verify live Prometheus metrics and Grafana dashboards
         timeout-minutes: 4
         run: |
@@ -417,14 +447,14 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Run lightweight synthetic profile
         run: |
+          mkdir -p models
+          sudo chown 10001:10001 models
           python -m scripts.demo start --project hidden-demo-light
           python -m scripts.demo run --project hidden-demo-light
           python -m scripts.demo recover --project hidden-demo-light
           python -m scripts.demo stop --project hidden-demo-light
       - name: Run full synthetic interview demonstration
         run: |
-          mkdir -p models
-          sudo chown 10001:10001 models
           python -m scripts.demo start --profile full --project hidden-demo-full
           python -m scripts.demo run --profile full --project hidden-demo-full
           python -m scripts.demo recover --profile full --project hidden-demo-full

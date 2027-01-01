@@ -115,3 +115,7 @@ python -m benchmarks.pipeline_inference data/new-synthetic-batch --count 12
 ```
 
 For synthetic scaling use a fresh directory per batch and a fixed consumer count, with both groups assigned before measurement. See the Verify workflow for the actual Compose orchestration. Kubernetes demonstrated real inference and API recovery; the Compose speedup is not a Kubernetes throughput benchmark. Sustained multi-node throughput, clinical calibration, Fluss write latency in isolation and production HA remain unmeasured.
+
+## Phase 4 repeated benchmark observations
+
+Post-merge [main run 53124366446](https://github.com/arjunselvakumar93/Hidden/actions/runs/53124366446) measured 4.835 vs 3.729 images/s (0.771x); the Hadoop 3.5 candidate [run 53125024098](https://github.com/arjunselvakumar93/Hidden/actions/runs/53125024098) measured 3.936 vs 2.932 (0.745x). Both runs retained the same twelve-fixture per worker-count test. All batches completed with zero inference failures. Compare measurements within each run; shared runners and different dependency stacks vary across runs.
