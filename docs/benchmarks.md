@@ -79,6 +79,15 @@ A fourth experiment, [run 53117770393](https://github.com/arjunselvakumar93/Hidd
 
 Observed speedup 0.785x and efficiency 39.24%. The patched Compose runtime recovered Fluss in 14 s, S3/Iceberg in 9 s and PostgreSQL in 3 s. CDC insert/update observations were 4098.00/717.25 ms.
 
+A fifth repeat, [run 53119293537](https://github.com/arjunselvakumar93/Hidden/actions/runs/53119293537), retained the patched runtime and twelve fixtures per batch. Both batches completed without failures. The same runner also passed all three live integration tests and the strengthened late-event barrier.
+
+| CPU workers | Wall time | Images/s | Inference p50/p95/p99 (ms) | Pipeline p50/p95/p99 (ms) |
+| ---: | ---: | ---: | --- | --- |
+| 1 | 4.242 s | 2.829 | 198.04 / 270.25 / 310.54 | 1611.5 / 2336.75 / 2413.75 |
+| 2 | 4.000 s | 3.000 | 250.72 / 467.13 / 533.61 | 1546.5 / 2038.6 / 2112.52 |
+
+Observed speedup 1.060x, efficiency 53.02%. The five within-run results include two positive and three negative speedups. Compose recovery measured 15 s for Fluss, 21 s for S3/Iceberg and 2 s for PostgreSQL. CDC insert/update observations were 4096.23/607.44 ms.
+
 | Experiment | Recovery duration | Consistency |
 | --- | ---: | --- |
 | Native CPU inference worker restart | 11.912 s | 19 complete, no missing unique results |

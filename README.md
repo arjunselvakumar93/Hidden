@@ -33,7 +33,7 @@ Kafka transports metadata references in keyed partitions. Flink deduplicates, va
 
 - Nineteen approved real frontal DICOM copies were archived and SHA-256 verified; the patched CPU model rerun processed all 19 with zero failures and a 327.50 ms forward-pass p95.
 - A 10,000-event native metadata burst delivered all messages without missing records, duplicates or end lag at 3,696.23 consumed/committed records per second.
-- Equal 12-image synthetic Linux batches initially achieved 2.223 images/s with one worker and 3.592 images/s with two (1.616x speedup); repeats measured 0.719x and 0.806x. Every batch completed. Iceberg was queried at 33 unique historical rows and its earlier nine-row snapshot.
+- Equal 12-image synthetic Linux batches initially achieved 2.223 images/s with one worker and 3.592 images/s with two (1.616x speedup); repeats measured 0.719x, 0.806x, 0.785x and 1.060x. Every batch completed. Iceberg was queried at 33 unique historical rows and its earlier nine-row snapshot.
 - Linux Compose verified Fluss lifecycle and terminal writes, log streaming, Iceberg persistence and multiple recovery experiments. Full kind CI passed on January 1, with nine synthetic results, six archived objects, Fluss and Iceberg queries, storage and worker pod replacement, API rolling update, eight live Grafana dashboards and six browser views.
 
 See the [Phase 3 acceptance report](docs/FINAL_REPORT.md), [implementation status matrix](ROADMAP.md), [actual validation](docs/VALIDATION.md), [benchmark report](docs/benchmarks.md), [failure recovery](docs/failure-recovery.md), [architecture](ARCHITECTURE.md) and [synthetic dashboard screenshots](docs/screenshots/README.md).
