@@ -1,4 +1,4 @@
-﻿# Windows presentation mode
+# Windows presentation mode
 
 Hidden has three independent ways to explore the same React dashboard.
 
@@ -28,19 +28,20 @@ Synthetic fixtures are included for demonstrations. Reviewed local DICOM fixture
 
 ## Actual Windows measurements
 
-Measured on the user's Intel Core i5, 16 GB Windows laptop using `python -m scripts.benchmark_presentation`. At baseline Windows reported 1,336.6 MiB available RAM. Three real requests completed successfully, including repeated synthetic DICOM and one reviewed local DICOM.
+Measured on the user's Intel Core i5, 16 GB Windows laptop using `python -m scripts.benchmark_presentation`. At baseline Windows reported 1,343.4 MiB available RAM. Four real requests completed successfully, including repeated synthetic DICOM, synthetic PNG and one reviewed local DICOM.
 
 | Measurement | Observed |
 | --- | ---: |
-| API startup | 4.004 s |
-| Startup peak process-tree working set | 93.8 MiB |
-| Peak server plus worker working set | 530.8 MiB |
-| Peak worker working set | 425.7 MiB |
-| Synthetic forward pass / end-to-end | 356.67 ms / 16.194 s |
-| Repeated synthetic forward pass / end-to-end | 271.86 ms / 8.011 s |
-| Reviewed DICOM forward pass / end-to-end | 247.38 ms / 9.564 s |
+| API startup | 1.787 s |
+| Startup peak process-tree working set | 86.9 MiB |
+| Peak server plus worker working set | 535.7 MiB |
+| Peak worker working set | 435.1 MiB |
+| Synthetic forward pass / end-to-end | 291.27 ms / 7.666 s |
+| Repeated synthetic forward pass / end-to-end | 264.79 ms / 7.371 s |
+| Synthetic PNG forward pass / end-to-end | 237.16 ms / 7.448 s |
+| Reviewed DICOM forward pass / end-to-end | 220.88 ms / 8.670 s |
 
-Both synthetic requests returned the same experimental score (0.238348931). The peak is sampled process-tree working set at 100 ms intervals and excludes browser and unrelated applications. End-to-end includes preprocessing, model load, process creation and persistence. A browser interaction run sampled a combined server, worker and browser/test working set of approximately 1,289 MiB during actual inference. Windows can still refuse inference when unrelated applications exhaust available memory. These are local observations, with no distributed throughput or clinical accuracy claim.
+Both synthetic requests returned the same experimental score (0.238348931). The peak is sampled process-tree working set at 100 ms intervals and excludes browser and unrelated applications. End-to-end includes preprocessing, model load, process creation and persistence. The passing Windows browser interaction test sampled a combined server, worker and browser/test working set of 1,304.7 MiB during actual inference. All six dashboard views, filtering, study lifecycle, recorded evidence and responsive layout passed. The static variant also passed browser navigation with zero API requests. Windows can still refuse inference when unrelated applications exhaust available memory. These are local observations, with no distributed throughput or clinical accuracy claim.
 
 To repeat the measurement, run the benchmark with the installed presentation interpreter and `--synthetic-only` for public-safe results. The CI presentation job also runs real synthetic inference and browser tests. Existing distributed regression and security jobs remain in place.
 

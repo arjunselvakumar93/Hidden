@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from io import BytesIO
 from pathlib import Path
 import subprocess
 import sys
@@ -11,6 +12,7 @@ from uuid import uuid4
 
 import httpx
 import psutil
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -106,7 +108,7 @@ def main():
             startup = time.perf_counter() - started
             before = peak
             info = client.get("/api/presentation/info").json()
-            samples = ["synthetic-1", "synthetic-1"]
+            samples = ["synthetic-1", "synthetic-1", "synthetic-raster"]
             if not args.synthetic_only and any(
                 s["id"] == "reviewed-1" for s in info["samples"]
             ):
@@ -114,11 +116,23 @@ def main():
             results = []
             for sample in samples:
                 request_started = time.perf_counter()
-                r = client.post(
-                    "/api/presentation/infer",
-                    params={"sample_id": sample},
-                    headers={"X-Hidden-Presentation": "local"},
-                )
+                headers = {"X-Hidden-Presentation": "local"}
+                if sample == "synthetic-raster":
+                    image = Image.frombytes("L", (64, 64), bytes(range(256)) * 16)
+                    buffer = BytesIO()
+                    image.save(buffer, format="PNG")
+                    r = client.post(
+                        "/api/presentation/infer",
+                        params={"image_format": "png", "approved": "true"},
+                        headers=headers,
+                        content=buffer.getvalue(),
+                    )
+                else:
+                    r = client.post(
+                        "/api/presentation/infer",
+                        params={"sample_id": sample},
+                        headers=headers,
+                    )
                 r.raise_for_status()
                 ident = r.json()["id"]
                 deadline = time.monotonic() + 200
@@ -132,7 +146,7 @@ def main():
                 else:
                     raise RuntimeError("Real inference timed out")
                 row = {
-                    "fixture": "synthetic"
+                    "fixture": sample
                     if sample.startswith("synthetic")
                     else "reviewed_local_DICOM",
                     "forward_ms": state["duration_ms"],

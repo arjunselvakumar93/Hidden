@@ -95,7 +95,7 @@ def start(path, port, no_browser):
         )
     else:
         if not (ROOT / ".tools" / "presentation-ui" / "index.html").is_file():
-            raise SystemExit("Dashboard build missing. Run Setup-Hidden.ps1 first.")
+            raise SystemExit("Dashboard build missing. Run Setup-Hidden.bat first.")
         if psutil.virtual_memory().available < 256 * 1024**2:
             raise SystemExit(
                 "Insufficient available memory to start safely. Free at least 256 MiB first."
