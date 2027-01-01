@@ -29,6 +29,8 @@ The approved local 19-image CPU test achieved 5.753 images/s of forward passes w
 
 ## Known issues and release status
 
-The established security scan baseline has zero critical findings across all four application images, zero frontend high findings, 54 Debian high findings per Python image without listed fixes and 30 fixable high findings in bundled Java dependencies. See the Phase 4 security review and latest CI comparison before considering release. Existing release publication requires a main-only owner approval and passing the fixable high/critical gate. No production images or release are published while unresolved fixable findings remain.
+The retained Phase 4 security scan has zero critical findings across all four application images, zero frontend high findings, 54 Debian high findings per Python image without listed fixes and 30 fixable high findings in bundled Java dependencies. See the Phase 4 security review and latest CI comparison before considering release. Existing release publication requires a main-only owner approval and passing the fixable high/critical gate. No production images or release are published while unresolved fixable findings remain.
 
 The 16 GB Windows laptop needs administrator WSL2/Docker repair. Full Linux/kind tests use isolated runners. The single-node development profile does not establish multi-node HA, production clinical safety, regulatory compliance, or performance under sustained load. Research and educational use only; no clinical deployment readiness claim.
+
+The Phase 4 final branch retains Hadoop 3.4.3 after actual candidate 3.5.0 testing increased the Java high findings from 30 to 31 despite passing runtime integration. The retained branch passed all seven Verify jobs, including both demonstrations, explicit three-job checkpoint restoration and full Kubernetes recovery. See the [Phase 4 acceptance report](PHASE4_ACCEPTANCE.md) for all test and security evidence.

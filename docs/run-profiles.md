@@ -85,6 +85,24 @@ Expected on a fresh stack: three unique studies, three completed real model resu
 
 Follow the [isolated kind deployment](kubernetes.md) with the explicit context `kind-hidden-dev`. The full profile includes Strimzi and Flink Operator, application Helm chart, SeaweedFS, Fluss, PostgreSQL, Orthanc and monitoring. The GitHub Actions Verify workflow has the exact automated build, Secret creation, operator, SQL submission, fixture, recovery and health commands. For a resource-constrained laptop, use the public synthetic-only workflow by pushing a branch or manually dispatching Verify instead of building all images locally.
 
+With GitHub CLI authenticated, dispatch the full synthetic deployment on the release branch from either PowerShell or Linux:
+
+```bash
+gh workflow run ci.yml --repo arjunselvakumar93/Hidden --ref feature/v1-research-release
+gh run list --repo arjunselvakumar93/Hidden --branch feature/v1-research-release --limit 3
+gh run watch RUN_ID --repo arjunselvakumar93/Hidden --exit-status
+```
+
+Replace `RUN_ID` with the newly dispatched workflow ID. The runner creates the isolated kind cluster, runs the actual full pipeline, captures synthetic screenshots and removes its ephemeral cluster. For an already deployed local kind profile, use separate terminals for the following commands:
+
+```bash
+kubectl --context kind-hidden-dev -n hidden-app port-forward svc/hidden-frontend 8080:8080
+kubectl --context kind-hidden-dev -n hidden-app port-forward svc/hidden-api 8000:8000
+kubectl --context kind-hidden-dev -n hidden-streaming port-forward svc/hidden-flink-rest 8081:8081
+kubectl --context kind-hidden-dev -n hidden-monitoring port-forward svc/prometheus 9090:9090
+kubectl --context kind-hidden-dev -n hidden-monitoring port-forward svc/grafana 3000:3000
+```
+
 ## URLs
 
 | Service | Compose URL | Kubernetes access |

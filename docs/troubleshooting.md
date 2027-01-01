@@ -36,3 +36,12 @@ Run the official Docker Desktop Windows installer repair/update, enable the WSL 
 ## Phase 4 host check
 
 The read-only January 1 host diagnosis found WSL answering its legacy usage interface rather than returning a functional distribution status, Docker was unavailable on PATH, and free physical memory was about 0.76 GiB. Continue using the Linux GitHub Actions runner for heavyweight experiments. The administrator instructions above remain the manual repair path. No WSL reset, volume deletion or system-security change was performed.
+
+The host reported `HypervisorPresent=False`, and the standard Docker Desktop CLI path `C:\Program Files\Docker\Docker\resources\bin\docker.exe` was absent. The optional-feature queries require administrator elevation. In an elevated PowerShell, inspect them before using the repair instructions above:
+
+```powershell
+Get-WindowsOptionalFeature -Online -FeatureName Microsoft-Windows-Subsystem-Linux
+Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform
+```
+
+After the required administrator repair and reboot, verify the Linux Docker server with `docker version` and `docker compose version` before starting even the lightweight profile.

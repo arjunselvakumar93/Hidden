@@ -8,7 +8,7 @@ Hidden is a research engineering platform for real-time chest-radiography ingest
 
 ![Real synthetic dashboard from the verified kind deployment](docs/screenshots/overview.png)
 
-[Six genuine synthetic dashboard views](docs/screenshots/README.md) · [Five-minute demonstration](docs/demo.md) · [Portfolio and interview materials](docs/portfolio.md)
+[Six genuine synthetic dashboard views](docs/screenshots/README.md) · [Five-minute demonstration](docs/demo.md) · [Portfolio and interview materials](docs/portfolio.md) · [Phase 4 acceptance evidence](docs/PHASE4_ACCEPTANCE.md)
 
 ## Architecture
 
@@ -60,7 +60,8 @@ Open [React](http://127.0.0.1:8080), [FastAPI OpenAPI](http://127.0.0.1:8000/doc
 | Linux 12-image scaling | 1.616x, 0.719x, 0.806x, 0.785x, 1.060x, 1.367x measured in separate equal-batch experiments; all batches completed |
 | Full Compose | 33 synthetic studies, zero failures; Iceberg time travel and live CDC |
 | Full Kubernetes | 9 synthetic results, 6 archived objects, 36 unique Fluss lifecycle events; 8 Grafana dashboards and 6 browser views |
-| Kubernetes recovery | Storage replacement 45–51 s, worker replacement 6 s, API rolling update 11–12 s in previous verified runs |
+| Kubernetes recovery | Phase 4 retained runtime: storage replacement 49 s, worker replacement 7 s, API rolling update 12 s |
+| Flink checkpoint restoration | All three streaming jobs restored in 5 s; nine unique historical results retained |
 
 See the [benchmark report](docs/benchmarks.md), [recovery evidence](docs/failure-recovery.md), [full validation history](docs/VALIDATION.md) and [implementation status](ROADMAP.md). The prior merged implementation passed all six checks in [run 53121070122](https://github.com/arjunselvakumar93/Hidden/actions/runs/53121070122); the badge tracks the main branch.
 

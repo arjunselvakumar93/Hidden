@@ -119,3 +119,5 @@ For synthetic scaling use a fresh directory per batch and a fixed consumer count
 ## Phase 4 repeated benchmark observations
 
 Post-merge [main run 53124366446](https://github.com/arjunselvakumar93/Hidden/actions/runs/53124366446) measured 4.835 vs 3.729 images/s (0.771x); the Hadoop 3.5 candidate [run 53125024098](https://github.com/arjunselvakumar93/Hidden/actions/runs/53125024098) measured 3.936 vs 2.932 (0.745x). Both runs retained the same twelve-fixture per worker-count test. All batches completed with zero inference failures. Compare measurements within each run; shared runners and different dependency stacks vary across runs.
+
+The retained runtime [run 53161101168](https://github.com/arjunselvakumar93/Hidden/actions/runs/53161101168) measured 2.779 images/s with one worker and 4.535 with two (1.632x speedup, 81.59% efficiency). The twelve-image batches both completed, zero failures. This followed explicit TaskManager checkpoint restoration. The benchmark is one within-run observation, with the earlier negative speedups preserved in the report.
