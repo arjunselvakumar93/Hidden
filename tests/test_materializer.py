@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from unittest.mock import Mock
 from uuid import uuid4
 
 import psycopg
@@ -63,3 +64,49 @@ def test_projection_surfaces_exhausted_retry(monkeypatch):
             None, received_event(), max_attempts=1, retry_delay=0
         )
     assert failed.closed
+
+
+def test_kafka_offset_committed_only_after_projection(monkeypatch):
+    message = Mock()
+    message.error.return_value = None
+    consumer = Mock()
+    consumer.poll.side_effect = [message, RuntimeError("stop polling")]
+    database = Database()
+    operations = Mock()
+    operations.persist.return_value = database
+    consumer.commit = operations.commit
+    monkeypatch.setattr(materializer, "Consumer", lambda config: consumer)
+    monkeypatch.setattr(materializer, "Producer", lambda config: Mock())
+    event = received_event()
+    monkeypatch.setattr(materializer, "decode", lambda *args: event)
+    monkeypatch.setattr(materializer, "persist_event", operations.persist)
+
+    with pytest.raises(RuntimeError, match="stop polling"):
+        materializer.run()
+
+    assert [call[0] for call in operations.mock_calls] == ["persist", "commit"]
+    operations.persist.assert_called_once_with(None, event)
+    operations.commit.assert_called_once_with(message=message, asynchronous=False)
+    assert database.closed
+    consumer.close.assert_called_once()
+
+
+def test_kafka_offset_remains_uncommitted_on_projection_failure(monkeypatch):
+    message = Mock()
+    message.error.return_value = None
+    consumer = Mock()
+    consumer.poll.return_value = message
+    monkeypatch.setattr(materializer, "Consumer", lambda config: consumer)
+    monkeypatch.setattr(materializer, "Producer", lambda config: Mock())
+    monkeypatch.setattr(materializer, "decode", lambda *args: received_event())
+    monkeypatch.setattr(
+        materializer,
+        "persist_event",
+        Mock(side_effect=psycopg.OperationalError("database unavailable")),
+    )
+
+    with pytest.raises(psycopg.OperationalError, match="database unavailable"):
+        materializer.run()
+
+    consumer.commit.assert_not_called()
+    consumer.close.assert_called_once()

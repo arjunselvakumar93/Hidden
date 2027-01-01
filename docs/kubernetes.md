@@ -35,7 +35,7 @@ kubectl --context kind-hidden-dev -n hidden-data rollout status statefulset/orth
 
 Create `hidden-config` in hidden-app containing the matching test credentials and service endpoints: DATABASE_URL targets `postgres.hidden-data.svc.cluster.local:5432/hidden`, ORTHANC_URL targets `http://orthanc.hidden-data.svc.cluster.local:8042`, and KAFKA_BOOTSTRAP targets `hidden-kafka-bootstrap.hidden-streaming.svc.cluster.local:9092`. Build the app and optional inference images, load them into the named kind cluster, and install the app chart with explicit context. To enable inference, apply `model-pvc.yaml` and set `inference.enabled=true`. The first run downloads the pinned XRV weights locally to the claim.
 
-The native Windows pipeline was validated separately; the Docker daemon and Kubernetes cluster remain unavailable. The isolated Linux kind smoke profile was runtime verified on GitHub Actions run 52502375454. The full Kubernetes profile remains unverified.
+The native Windows pipeline was validated separately; the laptop Docker daemon and Kubernetes cluster remain unavailable. The isolated Linux kind smoke profile was runtime verified on GitHub Actions run 52502375454. The full kind job in [run 53116010237](https://github.com/arjunselvakumar93/Hidden/actions/runs/53116010237) verified Fluss SQL and Gateway readback, Iceberg completed checkpoints and six initial historical rows, S3 pod replacement and checksum verification (47 s), worker replacement (6 s), nine total unique results, six archived objects, the Fluss lifecycle log, API rolling update (11 s), eight live Grafana dashboards and all six browser views.
 
 
 ## Profiles
@@ -48,7 +48,7 @@ Enable the optional React workload using `--set frontend.enabled=true`; it proxi
 
 ## Full-stack development deployment
 
-The full profile uses the same pinned Flink 1.20.1 and Fluss 0.8.0 connectors as Linux Compose. After the isolated cluster, Strimzi and Flink Operator are running, create the `hidden-object-store` Secret in `hidden-data` (AWS access key, secret key and optional bucket list) using local test values. Create a separate `hidden-iceberg-read` Secret in `hidden-app` with read access to the private historical object bucket. Then apply:
+The full profile uses the same pinned Flink 1.20-series runtime and Fluss 0.8.0 connector as Linux Compose. The earlier Flink 1.20.1 profile was runtime verified. The security follow-up image pins Flink 1.20.4 and Iceberg 1.12.0, runtime verified in run 53117770393. After the isolated cluster, Strimzi and Flink Operator are running, create the `hidden-object-store` Secret in `hidden-data` (AWS access key, secret key and optional bucket list) using local test values. Create a separate `hidden-iceberg-read` Secret in `hidden-app` with read access to the private historical object bucket. Then apply:
 
 ```powershell
 kubectl --context kind-hidden-dev apply -f infrastructure/kubernetes/full-lakehouse.yaml

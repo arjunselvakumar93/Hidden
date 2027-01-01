@@ -48,6 +48,46 @@ Synchronous Kafka tests had one outstanding event at a time and zero missing/dup
 
 ## Recovery and processing evidence
 
+The January 1 patched model-runtime repeat used the same 19 reviewed medical copies, the same checksummed DenseNet and preprocessing, and the same laptop. With Python 3.12, PyTorch 2.10.0+cpu, torchvision 0.25.0+cpu and MONAI 1.6.1, all 19 succeeded. Forward-pass p50/p95/p99 were 163.64/216.75/274.70 ms and throughput was 5.753 images/s. The displayed score range stayed 0.001373–0.644603. Earlier real-image results remain recorded for comparison; this does not establish a general performance improvement.
+
+### Phase 3 repeat scaling measurement
+
+The equal 12-image batches in [run 52584092264](https://github.com/arjunselvakumar93/Hidden/actions/runs/52584092264) both completed without failures. The same test also recovered the nine prior results, then verified 33 unique historical rows and the earlier nine-row snapshot (8762983178907407089).
+
+| CPU workers | Wall time | Images/s | Inference p50/p95/p99 (ms) | Pipeline p50/p95/p99 (ms) | Observed worker memory |
+| ---: | ---: | ---: | --- | --- | --- |
+| 1 | 2.051 s | 5.851 | 58.11 / 121.96 / 131.20 | 591.5 / 973.35 / 1133.07 | 316.6 MiB |
+| 2 | 2.852 s | 4.208 | 74.4 / 276.69 / 374.58 | 550.0 / 1398.8 / 1418.16 | 316.7 + 320.2 MiB |
+
+The repeat yielded 0.719x speedup and 35.96% scaling efficiency, in contrast to the earlier measured 1.616x and 80.79%. These small batches on shared runners demonstrate distributed processing and substantial run-to-run variance. Higher worker count alone does not establish a throughput improvement. Sustained repetitions on dedicated resources are needed for a reliable capacity estimate.
+
+A third comparable run on January 1, [53116010237](https://github.com/arjunselvakumar93/Hidden/actions/runs/53116010237), repeated the same fixture count, CPU model, topic partition count and hosted runner profile. Both 12-image batches completed without failures.
+
+| CPU workers | Wall time | Images/s | Inference p50/p95/p99 (ms) | Pipeline p50/p95/p99 (ms) | Observed worker memory |
+| ---: | ---: | ---: | --- | --- | --- |
+| 1 | 3.295 s | 3.642 | 66.27 / 102.27 / 106.16 | 620.0 / 1450.8 / 2006.96 | 316.7 MiB |
+| 2 | 4.087 s | 2.936 | 56.55 / 241.79 / 297.04 | 1086.0 / 1976.45 / 2698.49 | 317.0 + 318.1 MiB |
+
+Observed speedup 0.806x and efficiency 40.31%. The repeated negative scaling, alongside the earlier positive scaling, is consistent with resource and scheduling variability in short shared-runner batches. Recovery again took 14 seconds for the Fluss tablet, 18 seconds for S3/Iceberg and 3 seconds for PostgreSQL projection. Actual CDC insert/update observations were 4092.33/352.10 ms.
+
+A fourth experiment, [run 53117770393](https://github.com/arjunselvakumar93/Hidden/actions/runs/53117770393), used the patched PyTorch and streaming runtime. The fixture count, CPU workers and Kafka partition setup were retained; dependency versions changed, so compare within this run. Both batches had twelve successes and zero failures.
+
+| CPU workers | Wall time | Images/s | Inference p50/p95/p99 (ms) | Pipeline p50/p95/p99 (ms) | Observed worker memory |
+| ---: | ---: | ---: | --- | --- | --- |
+| 1 | 1.302 s | 9.218 | 35.63 / 72.75 / 86.39 | 340.5 / 537.5 / 585.9 | 333.7 MiB |
+| 2 | 1.659 s | 7.235 | 31.76 / 171.53 / 219.52 | 978.5 / 1080.8 / 1091.36 | 334.0 + 340.3 MiB |
+
+Observed speedup 0.785x and efficiency 39.24%. The patched Compose runtime recovered Fluss in 14 s, S3/Iceberg in 9 s and PostgreSQL in 3 s. CDC insert/update observations were 4098.00/717.25 ms.
+
+A fifth repeat, [run 53119293537](https://github.com/arjunselvakumar93/Hidden/actions/runs/53119293537), retained the patched runtime and twelve fixtures per batch. Both batches completed without failures. The same runner also passed all three live integration tests and the strengthened late-event barrier.
+
+| CPU workers | Wall time | Images/s | Inference p50/p95/p99 (ms) | Pipeline p50/p95/p99 (ms) |
+| ---: | ---: | ---: | --- | --- |
+| 1 | 4.242 s | 2.829 | 198.04 / 270.25 / 310.54 | 1611.5 / 2336.75 / 2413.75 |
+| 2 | 4.000 s | 3.000 | 250.72 / 467.13 / 533.61 | 1546.5 / 2038.6 / 2112.52 |
+
+Observed speedup 1.060x, efficiency 53.02%. The five within-run results include two positive and three negative speedups. Compose recovery measured 15 s for Fluss, 21 s for S3/Iceberg and 2 s for PostgreSQL. CDC insert/update observations were 4096.23/607.44 ms.
+
 | Experiment | Recovery duration | Consistency |
 | --- | ---: | --- |
 | Native CPU inference worker restart | 11.912 s | 19 complete, no missing unique results |

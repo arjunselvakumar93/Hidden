@@ -13,6 +13,8 @@ test("six dashboard views display real pipeline data", async ({ page, request })
   await expect(page.getByText(String(data.studies), {exact:true}).first()).toBeVisible();
   const storageResponse = await request.get(`${api}/api/history/storage`);
   const storage = storageResponse.ok() ? await storageResponse.json() : null;
+  const requireLiveState = process.env.HIDDEN_REQUIRE_LIVE_STATE === "1";
+  if (requireLiveState) expect(storage?.status).toBe("reachable");
   const views = [
     ["Overview", "Recent studies"],
     ["Imaging Studies", "Latest study events"],
@@ -24,6 +26,11 @@ test("six dashboard views display real pipeline data", async ({ page, request })
   for (const [view, heading] of views) {
     await page.getByRole("button", {name:view, exact:true}).click();
     await expect(page.getByRole("heading", {name:heading, exact:true})).toBeVisible();
+    if (view === "Imaging Studies" && requireLiveState) {
+      await page.locator(".study-link").first().click();
+      await expect(page.getByRole("heading", {name:"Fluss current state"})).toBeVisible();
+      await expect(page.getByText(/inference\.completed at/)).toBeVisible({timeout:40000});
+    }
     if (view === "Infrastructure") await expect(page.getByText("Kafka", {exact:true})).toBeVisible();
     if (view === "AI Inference") await expect(page.getByText("Pneumonia", {exact:true}).first()).toBeVisible();
     if (view === "Historical Analytics" && storage?.status === "reachable") {

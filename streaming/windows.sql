@@ -4,7 +4,9 @@ SET 'table.exec.source.idle-timeout' = '60s';
 CREATE TABLE events (
  event_id STRING, event_type STRING, event_time TIMESTAMP_LTZ(3),
  received_at TIMESTAMP_LTZ(3), duration_ms DOUBLE,
- WATERMARK FOR event_time AS event_time - INTERVAL '30' SECOND
+ -- Null/invalid timestamps use a non-advancing sentinel; they are excluded below.
+ safe_event_time AS COALESCE(event_time, TO_TIMESTAMP_LTZ(0, 3)),
+ WATERMARK FOR safe_event_time AS safe_event_time - INTERVAL '30' SECOND
 ) WITH (
  'connector'='kafka',
  'topic'='study.received;study.validated;inference.requested;inference.completed;inference.failed',
@@ -22,5 +24,6 @@ CREATE TABLE metrics (
 );
 INSERT INTO metrics
 SELECT window_start, window_end, event_type, COUNT(*), AVG(duration_ms)
-FROM TABLE(TUMBLE(TABLE events, DESCRIPTOR(event_time), INTERVAL '1' MINUTE))
+FROM TABLE(TUMBLE(TABLE events, DESCRIPTOR(safe_event_time), INTERVAL '1' MINUTE))
+WHERE event_time IS NOT NULL
 GROUP BY window_start, window_end, event_type;

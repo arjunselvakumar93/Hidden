@@ -97,7 +97,7 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: requirements.txt
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt
       - run: docker compose config --quiet
       - run: docker compose build api
       - run: docker compose --profile lakehouse build sql-gateway
@@ -358,6 +358,13 @@ jobs:
           docker compose cp /tmp/iceberg-time-travel.sql jobmanager:/tmp/iceberg-time-travel.sql
           timeout 60s docker compose exec -T jobmanager /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=jobmanager -f /tmp/iceberg-time-travel.sql | tee /tmp/iceberg-time-travel.log
           grep -E '^\|[[:space:]]*9[[:space:]]*\|$' /tmp/iceberg-time-travel.log
+      - name: Run existing live pipeline regression tests
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          postgres_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q postgres)")
+          test -n "$postgres_ip"
+          HIDDEN_LIVE_TESTS=1 KAFKA_BOOTSTRAP=127.0.0.1:9092 DATABASE_URL="postgresql://hidden:hidden-local@$postgres_ip:5432/hidden" HIDDEN_API_URL=http://127.0.0.1:8000 FLINK_REST_URL=http://127.0.0.1:8081 python -m pytest -q tests/integration
       - name: Verify CDC and sanitized invalid event recovery
         timeout-minutes: 4
         run: |
@@ -386,7 +393,8 @@ jobs:
             timeout 90s docker compose exec -T jobmanager /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=jobmanager -f "/tmp/$job.sql" | tee "/tmp/$job.log"
             grep -q 'Job ID:' "/tmp/$job.log"
           done
-          python -m scripts.verify_event_windows | jq -e '.late_event_excluded and .tumbling_count==3 and .sliding_counts==[3,3]'
+          python -m scripts.verify_event_windows | tee /tmp/window-audit.json | jq -e '.late_event_excluded and .tumbling_count==3 and .sliding_counts==[3,3]'
+          cat /tmp/window-audit.json
       - if: failure()
         run: |
           curl -fsS http://127.0.0.1:8000/api/overview || true
@@ -588,6 +596,7 @@ jobs:
           grep -E '\|[[:space:]]*6[[:space:]]*\|[[:space:]]*6[[:space:]]*\|' /tmp/kind-history-read.log
           kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; r=httpx.get('http://127.0.0.1:8000/api/history/storage').json(); print(r); assert any(t['records']==6 and t['snapshot_count']>0 for t in r['tables'])"
       - name: Check full-stack recovery and unique correlation consistency
+        id: full_recovery
         timeout-minutes: 7
         run: |
           set -euo pipefail
@@ -608,7 +617,11 @@ jobs:
             sleep 2
           done
           kubectl --context kind-hidden-dev -n hidden-data wait --for=condition=Ready pod/object-store-0 --timeout=180s
-          archive_audit | jq -e '.verified_objects==3'
+          for i in {1..5}; do
+            if archive_audit | jq -e '.verified_objects==3'; then break; fi
+            if [ "$i" = 5 ]; then exit 1; fi
+            sleep 3
+          done
           history_read 6
           echo "Kind S3 pod replacement to verified archive and historical read seconds: $(($(date +%s)-started))"
           started=$(date +%s)
@@ -637,12 +650,21 @@ jobs:
           timeout 90s kubectl --context kind-hidden-dev -n hidden-streaming exec deployment/hidden-flink -- /opt/flink/bin/sql-client.sh -Dexecution.target=remote -Drest.address=hidden-flink-rest -f /tmp/kind-fluss-log.sql | tee /tmp/kind-fluss-log.log
           grep -q 'Job ID:' /tmp/kind-fluss-log.log
           kubectl --context kind-hidden-dev -n hidden-app exec -i deployment/hidden-materializer -- python - --expected 9 < scripts/verify_fluss_log.py | jq -e '.unique_events==36 and .unique_correlations==9'
+          # The log reader is a diagnostic job; release its slot for API point reads.
+          audit_job=$(grep -oE '[a-f0-9]{32}' /tmp/kind-fluss-log.log | tail -1)
+          curl -fsS -X PATCH "http://127.0.0.1:18081/jobs/$audit_job?mode=cancel"
+          for i in {1..20}; do
+            if curl -fsS "http://127.0.0.1:18081/jobs/$audit_job" | jq -e '.state=="CANCELED"'; then break; fi
+            sleep 2
+          done
+          curl -fsS "http://127.0.0.1:18081/jobs/$audit_job" | jq -e '.state=="CANCELED"'
           started=$(date +%s)
           kubectl --context kind-hidden-dev -n hidden-app rollout restart deployment/hidden-api
           kubectl --context kind-hidden-dev -n hidden-app rollout status deployment/hidden-api --timeout=180s
           echo "Kind API rolling update seconds: $(($(date +%s)-started))"
           kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-frontend -- wget -qO- http://127.0.0.1:8080/api/overview | jq -e '.studies==9 and .completed==9 and .failed==0'
       - name: Deploy Kubernetes monitoring and verify real metrics
+        if: ${{ !cancelled() && steps.full_deployment.conclusion == 'success' }}
         timeout-minutes: 6
         run: |
           set -euo pipefail
@@ -663,7 +685,9 @@ jobs:
             if curl -fsS -G http://127.0.0.1:19090/api/v1/query --data-urlencode 'query=kube_pod_status_ready{namespace="hidden-app"}' | jq -e '.data.result|length>0'; then break; fi
             sleep 3
           done
-          kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; r=httpx.get('http://127.0.0.1:8000/api/history/storage').json(); assert any(t['records']==9 for t in r['tables'])"
+          if [ '${{ steps.full_recovery.conclusion }}' = success ]; then
+            kubectl --context kind-hidden-dev -n hidden-app exec deployment/hidden-api -- python -c "import httpx; r=httpx.get('http://127.0.0.1:8000/api/history/storage').json(); assert any(t['records']==9 for t in r['tables'])"
+          fi
           for query in 'kube_pod_status_ready{namespace="hidden-app"}' 'container_memory_working_set_bytes{namespace="hidden-app"}' 'container_cpu_usage_seconds_total{namespace="hidden-app"}' 'hidden_flink_taskmanagers' 'hidden_flink_checkpoints_completed' 'hidden_kafka_consumer_lag' 'hidden_kafka_topic_end_offset{topic="pipeline.fluss.audit"}' 'hidden_inference_requests_total' 'hidden_inference_duration_seconds_count' 'hidden_inference_results_total{status="inference.failed"}' 'hidden_projection_events' 'hidden_iceberg_catalog_tables' 'hidden_iceberg_snapshot_count' 'hidden_api_requests_total'; do
             for i in {1..20}; do
               if curl -fsS -G http://127.0.0.1:19090/api/v1/query --data-urlencode "query=$query" | jq -e '.data.result|length>0'; then break; fi
@@ -701,7 +725,7 @@ jobs:
           cd frontend
           npm ci
           npx playwright install chromium --with-deps
-          HIDDEN_DASHBOARD_URL=http://127.0.0.1:18080 HIDDEN_API_URL=http://127.0.0.1:18080 npm run test:e2e
+          HIDDEN_REQUIRE_LIVE_STATE='${{ steps.full_recovery.conclusion == 'success' && '1' || '0' }}' HIDDEN_DASHBOARD_URL=http://127.0.0.1:18080 HIDDEN_API_URL=http://127.0.0.1:18080 npm run test:e2e
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.dashboard_capture.conclusion == 'success' }}
         with:
