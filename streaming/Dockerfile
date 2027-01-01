@@ -6,8 +6,8 @@ ADD https://repo.maven.apache.org/maven2/org/apache/flink/flink-sql-connector-po
 ADD https://repo.maven.apache.org/maven2/org/apache/fluss/fluss-flink-1.20/0.8.0-incubating/fluss-flink-1.20-0.8.0-incubating.jar /opt/flink/lib/
 ADD https://repo.maven.apache.org/maven2/org/apache/iceberg/iceberg-flink-runtime-1.20/1.12.0/iceberg-flink-runtime-1.20-1.12.0.jar /opt/flink/lib/
 ADD https://repo.maven.apache.org/maven2/org/apache/iceberg/iceberg-aws-bundle/1.12.0/iceberg-aws-bundle-1.12.0.jar /opt/flink/lib/
-ADD https://repo.maven.apache.org/maven2/org/apache/hadoop/hadoop-client-api/3.4.3/hadoop-client-api-3.4.3.jar /opt/flink/lib/
-ADD https://repo.maven.apache.org/maven2/org/apache/hadoop/hadoop-client-runtime/3.4.3/hadoop-client-runtime-3.4.3.jar /opt/flink/lib/
+ADD https://repo.maven.apache.org/maven2/org/apache/hadoop/hadoop-client-api/3.5.0/hadoop-client-api-3.5.0.jar /opt/flink/lib/
+ADD https://repo.maven.apache.org/maven2/org/apache/hadoop/hadoop-client-runtime/3.5.0/hadoop-client-runtime-3.5.0.jar /opt/flink/lib/
 ADD https://repo.maven.apache.org/maven2/org/postgresql/postgresql/42.7.15/postgresql-42.7.15.jar /opt/flink/lib/
 RUN chmod 644 /opt/flink/lib/*.jar
 RUN mkdir -p /opt/flink/checkpoints && chown flink:flink /opt/flink/checkpoints

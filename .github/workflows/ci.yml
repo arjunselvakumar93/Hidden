@@ -404,6 +404,38 @@ jobs:
           docker compose --profile lakehouse --profile archive --profile inference --profile monitoring logs --tail=100
       - if: always()
         run: docker compose --profile lakehouse --profile archive --profile inference --profile monitoring down
+  demonstration:
+    needs: routing
+    if: needs.routing.outputs.verify == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - name: Run lightweight synthetic profile
+        run: |
+          python -m scripts.demo start --project hidden-demo-light
+          python -m scripts.demo run --project hidden-demo-light
+          python -m scripts.demo recover --project hidden-demo-light
+          python -m scripts.demo stop --project hidden-demo-light
+      - name: Run full synthetic interview demonstration
+        run: |
+          mkdir -p models
+          sudo chown 10001:10001 models
+          python -m scripts.demo start --profile full --project hidden-demo-full
+          python -m scripts.demo run --profile full --project hidden-demo-full
+          python -m scripts.demo recover --profile full --project hidden-demo-full
+      - if: failure()
+        run: |
+          docker compose -p hidden-demo-light --profile '*' logs --tail=80 || true
+          docker compose -p hidden-demo-full --profile '*' logs --tail=80 || true
+      - if: always()
+        run: |
+          python -m scripts.demo stop --project hidden-demo-light
+          python -m scripts.demo stop --project hidden-demo-full
   kubernetes-smoke:
     needs: routing
     if: needs.routing.outputs.verify == 'true'
@@ -452,6 +484,22 @@ jobs:
         with:
           name: other-container-vulnerability-reports
           path: .tools/image-scan/*.json
+          retention-days: 7
+      - name: Compare supported Python Debian base variants
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          mkdir -p .tools/base-scan .tools/trivy-cache
+          for variant in trixie bookworm; do
+            docker pull "python:3.11-slim-$variant"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.tools/trivy-cache:/root/.cache/trivy" -v "$PWD/.tools/base-scan:/report" aquasec/trivy:0.61.1 image --scanners vuln --severity HIGH,CRITICAL --format json --output "/report/$variant.json" "python:3.11-slim-$variant"
+            jq '[.Results[].Vulnerabilities[]?] | group_by(.Severity) | map({severity:.[0].Severity,count:length})' ".tools/base-scan/$variant.json"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-base-variant-reports
+          path: .tools/base-scan/*.json
           retention-days: 7
       - name: Fetch pinned Flink operator release chart
         uses: actions/checkout@v4
